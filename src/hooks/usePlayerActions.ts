@@ -96,16 +96,6 @@ export function usePlayerActions({
     return () => clearInterval(interval);
   }, [sosCooldown]);
 
-  const spendMicrochips = useCallback(
-    (amount: number) => {
-      const nextCoins = Math.max(0, player.astatCoins - amount);
-      const nextPlayer: PlayerStats = { ...player, astatCoins: nextCoins };
-      setPlayer(nextPlayer);
-      syncGameState(nextPlayer);
-    },
-    [player, setPlayer, syncGameState]
-  );
-
   const handleCallForHelp = useCallback(async () => {
     if (sosCooldown > 0) {
       notify(`Зв'язки перенапружені! Зачекайте ще ${sosCooldown} с перед наступним криком.`, 'warn');
@@ -411,17 +401,33 @@ export function usePlayerActions({
       return;
     }
 
+    const campfireItem = inventory.find((i) => i.id === 'campfire' && i.count > 0);
+    if (!campfireItem) {
+      notify('🔥 Для розбиття табору потрібне створене Багаття (створіть у розділі Крафту)!', 'warn');
+      return;
+    }
+
     const relocateCost = player.specialization === 'engineer' ? 50 : 100;
     if (player.astatCoins < relocateCost) {
       notify(`Для перенесення потрібно ${relocateCost} мікросхем!`, 'danger');
       return;
     }
 
-    spendMicrochips(relocateCost);
+    const nextInventory = inventory
+      .map((i) => (i.id === 'campfire' ? { ...i, count: i.count - 1 } : i))
+      .filter((i) => i.count > 0);
+
+    const nextPlayer: PlayerStats = {
+      ...player,
+      astatCoins: Math.max(0, player.astatCoins - relocateCost)
+    };
+
+    setPlayer(nextPlayer);
+    setInventory(nextInventory);
     setCampCoords({ ...coords });
-    notify(`Табір перенесено на нові GPS: ${coords.lat.toFixed(5)}° N! (-${relocateCost} мікросхем)`, 'success');
-    syncGameState(undefined, undefined, undefined, coords);
-  }, [coords, campCoords, getForeignCampAt, player, spendMicrochips, setCampCoords, notify, syncGameState]);
+    notify(`🔥 Табір розбито на нових GPS: ${coords.lat.toFixed(5)}° N! (-1 Багаття, -${relocateCost} плат)`, 'success');
+    syncGameState(nextPlayer, nextInventory, undefined, coords);
+  }, [coords, campCoords, getForeignCampAt, inventory, player, setPlayer, setInventory, setCampCoords, notify, syncGameState]);
 
   const handleUseItem = useCallback(
     (item: InventoryItem) => {

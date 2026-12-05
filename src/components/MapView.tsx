@@ -57,6 +57,7 @@ interface MapViewProps {
   currentForeignCamp?: OtherPlayerCamp | null;
   onClaimOwnStash?: (stash: SectorStash) => void;
   environment?: WorldEnvironment;
+  hasCampfire?: boolean;
 }
 
 export const MapView: React.FC<MapViewProps> = ({
@@ -78,7 +79,8 @@ export const MapView: React.FC<MapViewProps> = ({
   currentOwnStash,
   currentForeignCamp,
   onClaimOwnStash,
-  environment
+  environment,
+  hasCampfire = false
 }) => {
   const zoom = 16;
 
@@ -480,12 +482,15 @@ export const MapView: React.FC<MapViewProps> = ({
           routeEstimates={routeEstimates}
           selectedTargetSearchStatus={selectedTargetSearchStatus}
           isAtCamp={isAtCamp}
+          hasCampfire={hasCampfire}
+          relocateCampCost={relocateCampCost}
           currentSearchStatus={currentSearchStatus}
           currentOwnStash={currentOwnStash}
           currentForeignCamp={currentForeignCamp}
           onStartExpedition={onStartExpedition}
           onSearch={onSearch}
           onRest={onRest}
+          onRelocateCamp={onRelocateCamp}
           onClaimOwnStash={onClaimOwnStash}
         />
 
@@ -518,6 +523,7 @@ export const MapView: React.FC<MapViewProps> = ({
         onRest={onRest}
         onRelocateCamp={onRelocateCamp}
         onClaimOwnStash={onClaimOwnStash}
+        hasCampfire={hasCampfire}
         onOpenAfkModal={onOpenAfkModal}
       />
     </div>

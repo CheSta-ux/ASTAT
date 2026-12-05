@@ -59,6 +59,7 @@ export default function App() {
   const [selectedTarget, setSelectedTarget] = useState<any>(null);
   const [expedition, setExpedition] = useState<ExpeditionState | null>(null);
   const [inventory, setInventory] = useState<InventoryItem[]>(INITIAL_AWAKENING_INVENTORY);
+  const hasCampfire = inventory.some((i) => i.id === 'campfire' && i.count > 0);
 
   const worldEnvironment = useWorldEnvironment(coords, player.specialization);
   const { notifications, notify } = useNotifications();
@@ -270,6 +271,7 @@ export default function App() {
             currentForeignCamp={currentForeignCamp}
             onClaimOwnStash={handleClaimOwnStash}
             environment={worldEnvironment}
+            hasCampfire={hasCampfire}
           />
         )}
 

@@ -10,7 +10,8 @@ import {
   Lock,
   CheckCircle2,
   Archive,
-  ShieldAlert
+  ShieldAlert,
+  Flame
 } from 'lucide-react';
 import type {
   Coordinates,
@@ -50,12 +51,15 @@ interface MobileQuickActionsProps {
   routeEstimates: RouteEstimatesInfo | null;
   selectedTargetSearchStatus: SearchStatusInfo | null;
   isAtCamp: boolean;
+  hasCampfire: boolean;
+  relocateCampCost: number;
   currentSearchStatus: SearchStatusInfo;
   currentOwnStash?: SectorStash | null;
   currentForeignCamp?: OtherPlayerCamp | null;
   onStartExpedition: (targetCoords: Coordinates) => void;
   onSearch: () => void;
   onRest: () => void;
+  onRelocateCamp: () => void;
   onClaimOwnStash?: (stash: SectorStash) => void;
 }
 
@@ -66,12 +70,15 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
   routeEstimates,
   selectedTargetSearchStatus,
   isAtCamp,
+  hasCampfire,
+  relocateCampCost,
   currentSearchStatus,
   currentOwnStash,
   currentForeignCamp,
   onStartExpedition,
   onSearch,
   onRest,
+  onRelocateCamp,
   onClaimOwnStash
 }) => {
   return (
@@ -136,35 +143,45 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
             </button>
           )}
 
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={onSearch}
-              disabled={isAtCamp || Boolean(currentForeignCamp) || currentSearchStatus.isDepleted}
-              className="py-2 px-2 bg-[#1b3321] hover:bg-[#25462e] disabled:bg-[#121c15] disabled:text-[#455749] border border-[#376342] disabled:border-[#1d2a1f] text-emerald-100 font-bold text-xs rounded flex items-center justify-center gap-1.5 shadow active:scale-95 transition"
-            >
-              <Eye className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {isAtCamp
-                  ? 'У таборі'
-                  : currentForeignCamp
-                  ? 'Чужий табір'
-                  : currentSearchStatus.isDepleted
-                  ? 'Виснажено'
-                  : 'Огляд (-4%)'}
-              </span>
-            </button>
-
+          {isAtCamp ? (
             <button
               type="button"
               onClick={onRest}
-              disabled={!isAtCamp}
-              className="py-2 px-2 bg-[#16271c] hover:bg-[#203828] disabled:bg-[#121c15] disabled:text-[#455749] border border-[#2a4732] disabled:border-[#1d2920] text-slate-200 font-semibold text-xs rounded flex items-center justify-center gap-1.5 active:scale-95 transition"
+              className="w-full py-2.5 px-3 bg-[#16271c] hover:bg-[#203828] border border-[#2a4732] text-emerald-200 font-bold text-xs rounded flex items-center justify-center gap-1.5 active:scale-95 transition shadow"
             >
-              <Bed className="w-3.5 h-3.5 shrink-0" />
-              <span>Відпочити</span>
+              <Bed className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>Відпочити біля вогнища</span>
             </button>
-          </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={onSearch}
+                disabled={Boolean(currentForeignCamp) || currentSearchStatus.isDepleted}
+                className="py-2 px-2 bg-[#1b3321] hover:bg-[#25462e] disabled:bg-[#121c15] disabled:text-[#455749] border border-[#376342] disabled:border-[#1d2a1f] text-emerald-100 font-bold text-xs rounded flex items-center justify-center gap-1.5 shadow active:scale-95 transition"
+              >
+                <Eye className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {currentForeignCamp
+                    ? 'Чужий табір'
+                    : currentSearchStatus.isDepleted
+                    ? 'Виснажено'
+                    : 'Огляд (-4%)'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onRelocateCamp}
+                disabled={!hasCampfire || Boolean(currentForeignCamp)}
+                title={!hasCampfire ? 'Потрібне створене Багаття' : `Перенести табір (${relocateCampCost} плат)`}
+                className="py-2 px-2 bg-[#16271c] hover:bg-[#203828] disabled:bg-[#121c15] disabled:text-[#455749] border border-[#2a4732] disabled:border-[#1d2920] text-emerald-300 font-semibold text-xs rounded flex items-center justify-center gap-1.5 active:scale-95 transition"
+              >
+                <Tent className="w-3.5 h-3.5 shrink-0" />
+                <span>{hasCampfire ? `Табір (${relocateCampCost})` : 'Потрібно багаття'}</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -177,6 +194,7 @@ interface SectorDetailsSidebarProps {
   expeditionTargetCoords: { lat: number; lng: number } | null;
   effectiveSpeedKmh: string;
   isAtCamp: boolean;
+  hasCampfire: boolean;
   currentSectorInfo: SectorDefinition;
   currentSearchStatus: SearchStatusInfo;
   currentForeignCamp?: OtherPlayerCamp | null;
@@ -200,6 +218,7 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
   expeditionTargetCoords,
   effectiveSpeedKmh,
   isAtCamp,
+  hasCampfire,
   currentSectorInfo,
   currentSearchStatus,
   currentForeignCamp,
@@ -217,7 +236,7 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
   onOpenAfkModal
 }) => {
   return (
-    <div className="bg-[#101712] border border-[#233327] rounded-lg p-4 flex flex-col justify-between shadow-xl">
+    <div className="bg-[#101712] border border-[#233327] rounded-lg p-3.5 sm:p-4 flex flex-col justify-between shadow-xl">
       {expedition && transitProgress && expeditionTargetCoords ? (
         <div className="space-y-2.5 animate-in fade-in duration-200">
           <div className="flex items-center justify-between gap-2">
@@ -314,45 +333,53 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={onSearch}
-              disabled={Boolean(expedition) || isAtCamp || Boolean(currentForeignCamp) || currentSearchStatus.isDepleted}
-              className="w-full py-2.5 px-3 bg-[#1e3825] hover:bg-[#2b5135] disabled:bg-[#17221a] disabled:text-[#55695a] border border-[#3b6e47] disabled:border-[#223126] text-emerald-100 font-bold text-xs rounded transition flex items-center justify-center gap-2 shadow"
-            >
-              <Eye className="w-4 h-4 shrink-0" />
-              <span>
-                {isAtCamp
-                  ? 'У таборі немає луту'
-                  : currentForeignCamp
-                  ? 'Чужий табір (пошук заблоковано)'
-                  : currentSearchStatus.isDepleted
-                  ? `Виснажено (кулдаун: ${formatCooldownTimer(currentSearchStatus.cooldownRemainingMs)})`
-                  : 'Оглянути місцевість (-4% ситості)'}
-              </span>
-            </button>
-
-            <div className="grid grid-cols-2 gap-2">
+            {isAtCamp ? (
               <button
                 type="button"
                 onClick={onRest}
-                disabled={Boolean(expedition) || !isAtCamp}
-                className="py-2 px-2 bg-[#17261d] hover:bg-[#22382b] disabled:bg-[#131c15] disabled:text-[#425246] border border-[#284732] disabled:border-[#1d2920] text-xs font-semibold rounded text-slate-200 transition flex items-center justify-center gap-1.5"
+                className="w-full py-2.5 px-3 bg-[#1c3624] hover:bg-[#264a31] border border-[#386b47] text-emerald-200 text-xs font-bold rounded transition flex items-center justify-center gap-2 shadow"
               >
-                <Bed className="w-3.5 h-3.5 shrink-0" />
-                <span>Відпочити</span>
+                <Bed className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Відпочити біля вогнища</span>
               </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onSearch}
+                  disabled={Boolean(currentForeignCamp) || currentSearchStatus.isDepleted}
+                  className="w-full py-2.5 px-3 bg-[#1e3825] hover:bg-[#2b5135] disabled:bg-[#17221a] disabled:text-[#55695a] border border-[#3b6e47] disabled:border-[#223126] text-emerald-100 font-bold text-xs rounded transition flex items-center justify-center gap-2 shadow"
+                >
+                  <Eye className="w-4 h-4 shrink-0" />
+                  <span>
+                    {currentForeignCamp
+                      ? 'Чужий табір (пошук заблоковано)'
+                      : currentSearchStatus.isDepleted
+                      ? `Виснажено (кулдаун: ${formatCooldownTimer(currentSearchStatus.cooldownRemainingMs)})`
+                      : 'Оглянути місцевість (-4% ситості)'}
+                  </span>
+                </button>
 
-              <button
-                type="button"
-                onClick={onRelocateCamp}
-                disabled={Boolean(expedition) || isAtCamp}
-                className="py-2 px-2 bg-[#17261d] hover:bg-[#22382b] disabled:bg-[#131c15] disabled:text-[#425246] border border-[#284732] disabled:border-[#1d2920] text-xs font-semibold rounded text-emerald-300 transition flex items-center justify-center gap-1.5"
-              >
-                <Tent className="w-3.5 h-3.5 shrink-0" />
-                <span>Перенести ({relocateCampCost} плат)</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={onRelocateCamp}
+                  disabled={!hasCampfire || Boolean(currentForeignCamp)}
+                  className="w-full py-2 px-3 bg-[#17261d] hover:bg-[#22382b] disabled:bg-[#131c15] disabled:text-[#4d5e52] border border-[#284732] disabled:border-[#1d2920] text-xs font-semibold rounded text-emerald-300 transition flex items-center justify-center gap-1.5"
+                >
+                  {hasCampfire ? (
+                    <>
+                      <Tent className="w-3.5 h-3.5 shrink-0" />
+                      <span>Перенести табір ({relocateCampCost} плат + 1 багаття)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Flame className="w-3.5 h-3.5 text-amber-500/70 shrink-0" />
+                      <span>Перенести табір (потрібне багаття)</span>
+                    </>
+                  )}
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
