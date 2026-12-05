@@ -25,7 +25,7 @@ const SPEC_SKILLS: Record<
     primaryTitle: 'Загартований боєць (Штурмовик)',
     primaryDesc: 'Максимальний запас здоровʼя збільшено на +20% (120 HP).',
     secondaryTitle: 'Бойова пильність',
-    secondaryDesc: 'Зменшує шкоду від пасток і засідок на 33% (12 HP замість 18 HP).'
+    secondaryDesc: 'Зменшує шкоду від пасток і засідок на 33%.'
   },
   medic: {
     primaryTitle: 'Польова хірургія (Медик)',
@@ -84,10 +84,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ player, campCoords }) 
             <span className="text-[#6d8574]">Досліджено секторів:</span>
             <span className="font-semibold text-slate-200">{player.exploredCount}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-[#6d8574]">Залишок пошуків:</span>
-            <span className="font-semibold text-emerald-400">{player.searchesLeft}/4</span>
-          </div>
           <div className="flex flex-col pt-1 border-t border-[#1c291f]">
             <span className="text-[#6d8574]">GPS-координати Бази:</span>
             <span className="font-mono text-emerald-300 font-semibold text-[11px]">
@@ -127,7 +123,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ player, campCoords }) 
             )}
             {player.conditions.includes('bleeding') && (
               <div className="bg-[#291111] border border-red-600/50 p-2.5 rounded text-red-200">
-                <b>🩸 Глибока кровотеча:</b> Кожні 15 секунд знімає 2 HP та збільшує час будь-якого переходу вдвічі. Зупиняється бинтом.
+                <b>🩸 Глибока кровотеча:</b> Кожні 15 секунд знімає 2 HP та збільшує час будь-якого переходу вдвічі. Зупиняється бинтами, турнікетом або антисептиками.
               </div>
             )}
             {player.conditions.includes('radiation') && (

@@ -437,28 +437,36 @@ export function usePlayerActions({
       const updatedPlayer = { ...player };
 
       if (item.type === 'food') {
-        updatedPlayer.hunger = Math.min(player.maxHunger, player.hunger + item.value);
-        notify(`Вжито ${item.name}. Ситість +${item.value}%`, 'success');
-      } else if (item.type === 'medical_bleed' || item.type.startsWith('medical')) {
-        const baseHeal = item.value || 20;
+        const nutrition = item.value || 10;
+        updatedPlayer.hunger = Math.min(player.maxHunger, player.hunger + nutrition);
+        notify(`Вжито «${item.name}». Ситість +${nutrition}%`, 'success');
+      } else if (item.type === 'medical_bleed') {
+        const baseHeal = item.value ?? 15;
         const healAmount = player.specialization === 'medic' ? Math.round(baseHeal * 1.5) : baseHeal;
         const nextHp = Math.min(player.maxHp, player.hp + healAmount);
+        const hadBleeding = player.conditions.includes('bleeding');
         updatedPlayer.hp = nextHp;
 
         updatedPlayer.conditions = player.conditions.filter((c) => c !== 'bleeding' && c !== 'unconscious');
 
+        const hpText = healAmount > 0 ? `, +${healAmount} HP` : '';
+        const bleedText = hadBleeding ? ' Кровотечу зупинено' : ' Рану оброблено';
+
         if (player.hp <= 0 && nextHp > 0) {
-          notify(`✨ Бинт накладено. Ви опритомніли! HP: +${healAmount}. Карта знову доступна.`, 'success');
+          notify(`✨ Застосовано «${item.name}». Ви опритомніли (${hpText.replace(', ', '')})! Карта знову доступна.`, 'success');
         } else {
-          notify(`Бинт накладено. Кровотечу зупинено, +${healAmount} HP.`, 'success');
+          notify(`Застосовано «${item.name}».${bleedText}${hpText}.`, 'success');
         }
       } else if (item.type === 'medical_rad') {
+        const hadRadiation = player.conditions.includes('radiation');
         updatedPlayer.conditions = player.conditions.filter((c) => c !== 'radiation');
+        const statusText = hadRadiation ? 'радіацію нейтралізовано' : 'проведено радіопротекцію';
+
         if (player.specialization === 'medic') {
           updatedPlayer.hp = Math.min(player.maxHp, player.hp + 15);
-          notify('Антирад нейтралізував радіацію! Бонус медика: +15 HP.', 'success');
+          notify(`Застосовано «${item.name}»: ${statusText}! Бонус медика: +15 HP.`, 'success');
         } else {
-          notify('Антирад нейтралізував радіацію!', 'success');
+          notify(`Застосовано «${item.name}»: ${statusText}!`, 'success');
         }
       }
 

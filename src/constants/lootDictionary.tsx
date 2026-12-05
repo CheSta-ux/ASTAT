@@ -10,7 +10,7 @@ export interface LootDefinition extends InventoryItem {
 const EMERGENCY_FALLBACK_LOOT: LootDefinition[] = [
   { id: 'pine_branches', name: 'Сухе соснове гілля', type: 'material', count: 1, value: 0, desc: 'Хмиз для вогнища.', dropWeight: 100, category: 'nature' },
   { id: 'forest_mushrooms', name: 'Дикі гриби (Лисички)', type: 'food', count: 1, value: 18, desc: 'Їстівні лісові гриби.', dropWeight: 90, category: 'nature' },
-  { id: 'wild_berries', name: 'Лісові ягоди', type: 'food', count: 1, value: 12, desc: 'Кисло-солодкі ягоди.', dropWeight: 80, category: 'nature' },
+  { id: 'wild_berries', name: 'Лісові ягоди (Чорниця та Брусниця)', type: 'food', count: 1, value: 12, desc: 'Кисло-солодкі ягоди.', dropWeight: 80, category: 'nature' },
   { id: 'scrap', name: 'Електронний брухт', type: 'material', count: 1, value: 0, desc: 'Уламки заліза та дроту.', dropWeight: 70, category: 'material' },
   { id: 'bandage', name: 'Гемостатичний бинт', type: 'medical_bleed', count: 1, value: 20, desc: 'Зупиняє кровотечу.', dropWeight: 40, category: 'medical_bleed' }
 ];
