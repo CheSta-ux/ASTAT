@@ -130,7 +130,8 @@ export default function App() {
     handleStartExpedition,
     handleRest,
     handleRelocateCamp,
-    handleUseItem
+    handleUseItem,
+    handleCraftItem
   } = usePlayerActions({
     player,
     setPlayer,
@@ -276,7 +277,12 @@ export default function App() {
         )}
 
         {activeTab === 'inventory' && (
-          <InventoryView inventory={inventory} coins={player.astatCoins} onUseItem={handleUseItem} />
+          <InventoryView
+            inventory={inventory}
+            coins={player.astatCoins}
+            onUseItem={handleUseItem}
+            onCraftItem={handleCraftItem}
+          />
         )}
 
         {activeTab === 'radio' && (

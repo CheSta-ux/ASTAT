@@ -17,6 +17,7 @@ import { getSectorSearchStatus, type SectorSearchRecord } from '../utils/sectorC
 import { saveActiveExpedition, getSurroundingSectorKeys } from './usePlayerPersistence';
 import { useGameLoop } from './useGameLoop';
 import type { NotifyFn } from './useNotifications';
+import type { CraftRecipe } from '../constants/craftingRecipes';
 
 interface UsePlayerActionsProps {
   player: PlayerStats;
@@ -472,6 +473,46 @@ export function usePlayerActions({
     [player, inventory, setPlayer, setInventory, notify, syncGameState]
   );
 
+  const handleCraftItem = useCallback(
+    (recipe: CraftRecipe) => {
+      // 1. Перевірка наявності всіх інгредієнтів
+      for (const ing of recipe.ingredients) {
+        const owned = inventory.find((i) => i.id === ing.itemId)?.count || 0;
+        if (owned < ing.count) {
+          notify(`Не вистачає ресурсу: ${ing.name} (потрібно ${ing.count} шт.)`, 'warn');
+          return;
+        }
+      }
+
+      // 2. Списання інгредієнтів
+      const costMap = new Map<string, number>();
+      recipe.ingredients.forEach((ing) => costMap.set(ing.itemId, ing.count));
+
+      const nextInventory = inventory
+        .map((item) => {
+          const deduct = costMap.get(item.id) || 0;
+          return deduct > 0 ? { ...item, count: item.count - deduct } : item;
+        })
+        .filter((item) => item.count > 0);
+
+      // 3. Додавання скрафченого предмета
+      const existingIdx = nextInventory.findIndex((i) => i.id === recipe.result.id);
+      if (existingIdx >= 0) {
+        nextInventory[existingIdx] = {
+          ...nextInventory[existingIdx],
+          count: nextInventory[existingIdx].count + recipe.result.count
+        };
+      } else {
+        nextInventory.push({ ...recipe.result });
+      }
+
+      setInventory(nextInventory);
+      syncGameState(player, nextInventory);
+      notify(`🛠️ Створено: ${recipe.result.name} (+${recipe.result.count})`, 'success');
+    },
+    [inventory, player, setInventory, syncGameState, notify]
+  );
+
   return {
     isUnconscious,
     sosCooldown,
@@ -481,6 +522,7 @@ export function usePlayerActions({
     handleStartExpedition,
     handleRest,
     handleRelocateCamp,
-    handleUseItem
+    handleUseItem,
+    handleCraftItem
   };
 }
