@@ -4,6 +4,8 @@ import type { Coordinates, PlayerStats, Specialization } from '../types/game';
 interface ProfileViewProps {
   player: PlayerStats;
   campCoords: Coordinates;
+  userEmail?: string | null;
+  onSignOut?: () => void;
 }
 
 const SPEC_SKILLS: Record<
@@ -41,56 +43,79 @@ const SPEC_SKILLS: Record<
   }
 };
 
-export const ProfileView: React.FC<ProfileViewProps> = ({ player, campCoords }) => {
+export const ProfileView: React.FC<ProfileViewProps> = ({
+  player,
+  campCoords,
+  userEmail,
+  onSignOut
+}) => {
   const skills = SPEC_SKILLS[player.specialization] || SPEC_SKILLS.scout;
 
   return (
     <div className="bg-[#101712] border border-[#233327] rounded-lg p-5 shadow-xl flex-1 flex flex-col md:flex-row gap-6">
-      <div className="w-full md:w-1/3 bg-[#131c15] border border-[#233527] rounded p-4 flex flex-col items-center text-center">
-        <div className="flex flex-col items-center text-center">
-          <div className="w-20 h-20 rounded-full border-2 border-emerald-500/60 bg-[#122417] flex items-center justify-center shadow-[0_0_15px_rgba(16,185,129,0.2)] mb-3">
-            <span className="text-3xl">🪖</span>
+      <div className="w-full md:w-1/3 bg-[#131c15] border border-[#233527] rounded p-4 flex flex-col items-center text-center justify-between">
+        <div className="w-full">
+          <div className="flex flex-col items-center text-center">
+            <div className="w-20 h-20 rounded-full border-2 border-emerald-500/60 bg-[#122417] flex items-center justify-center shadow-[0_0_15px_rgba(16,185,129,0.2)] mb-3">
+              <span className="text-3xl">🪖</span>
+            </div>
+
+            <h2 className="text-lg font-bold text-slate-100 tracking-wide font-mono">
+              {player.callsign || player.name}
+            </h2>
+            <div className="text-[11px] text-[#558261] font-mono mt-0.5">
+              ПОЗИВНИЙ В ЕФІРІ
+            </div>
+
+            <div className="text-xs text-emerald-400 font-bold uppercase tracking-wider mt-1.5">
+              КЛАС:{' '}
+              {player.specialization === 'scout'
+                ? 'РОЗВІДНИК ПУСТОШІВ'
+                : player.specialization === 'soldier'
+                ? 'ШТУРМОВИК'
+                : player.specialization === 'medic'
+                ? 'ПОЛЬОВИЙ МЕДИК'
+                : 'ТЕХНІК-ІНЖЕНЕР'}
+            </div>
           </div>
 
-          <h2 className="text-lg font-bold text-slate-100 tracking-wide font-mono">
-            {player.callsign || player.name}
-          </h2>
-          <div className="text-[11px] text-[#558261] font-mono mt-0.5">
-            ПОЗИВНИЙ В ЕФІРІ
-          </div>
-
-          <div className="text-xs text-emerald-400 font-bold uppercase tracking-wider mt-1.5">
-            КЛАС:{' '}
-            {player.specialization === 'scout'
-              ? 'РОЗВІДНИК ПУСТОШІВ'
-              : player.specialization === 'soldier'
-              ? 'ШТУРМОВИК'
-              : player.specialization === 'medic'
-              ? 'ПОЛЬОВИЙ МЕДИК'
-              : 'ТЕХНІК-ІНЖЕНЕР'}
+          <div className="w-full mt-4 pt-3 border-t border-[#202f23] text-left text-xs space-y-2">
+            <div className="flex justify-between">
+              <span className="text-[#6d8574]">Громадянство:</span>
+              <span className="font-semibold text-slate-200">{player.citizenship}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6d8574]">Макс. здоровʼя:</span>
+              <span className="font-semibold text-emerald-400">{player.maxHp} HP</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6d8574]">Досліджено секторів:</span>
+              <span className="font-semibold text-slate-200">{player.exploredCount}</span>
+            </div>
+            <div className="flex flex-col pt-1 border-t border-[#1c291f]">
+              <span className="text-[#6d8574]">GPS-координати Бази:</span>
+              <span className="font-mono text-emerald-300 font-semibold text-[11px]">
+                {campCoords.lat.toFixed(5)}° N, {campCoords.lng.toFixed(5)}° E
+              </span>
+            </div>
+            {userEmail && (
+              <div className="flex flex-col pt-1 border-t border-[#1c291f]">
+                <span className="text-[#6d8574]">Обліковий запис:</span>
+                <span className="font-mono text-slate-200 text-[11px] truncate">{userEmail}</span>
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="w-full mt-4 pt-3 border-t border-[#202f23] text-left text-xs space-y-2">
-          <div className="flex justify-between">
-            <span className="text-[#6d8574]">Громадянство:</span>
-            <span className="font-semibold text-slate-200">{player.citizenship}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-[#6d8574]">Макс. здоровʼя:</span>
-            <span className="font-semibold text-emerald-400">{player.maxHp} HP</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-[#6d8574]">Досліджено секторів:</span>
-            <span className="font-semibold text-slate-200">{player.exploredCount}</span>
-          </div>
-          <div className="flex flex-col pt-1 border-t border-[#1c291f]">
-            <span className="text-[#6d8574]">GPS-координати Бази:</span>
-            <span className="font-mono text-emerald-300 font-semibold text-[11px]">
-              {campCoords.lat.toFixed(5)}° N, {campCoords.lng.toFixed(5)}° E
-            </span>
-          </div>
-        </div>
+        {onSignOut && (
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="w-full mt-4 py-2 px-3 bg-red-950/60 hover:bg-red-900/80 border border-red-700/70 text-red-200 text-xs font-bold rounded transition"
+          >
+            Вийти з облікового запису
+          </button>
+        )}
       </div>
 
       <div className="flex-1 flex flex-col justify-between">

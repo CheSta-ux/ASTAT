@@ -42,6 +42,8 @@ export const getSurroundingSectorKeys = (lat: number, lng: number): string[] => 
 };
 
 interface UsePlayerPersistenceProps {
+  userId: string | null;
+  userEmail?: string | null;
   defaultCoords: Coordinates;
   player: PlayerStats;
   setPlayer: React.Dispatch<React.SetStateAction<PlayerStats>>;
@@ -60,6 +62,8 @@ interface UsePlayerPersistenceProps {
 }
 
 export function usePlayerPersistence({
+  userId,
+  userEmail,
   defaultCoords,
   player,
   setPlayer,
@@ -84,8 +88,7 @@ export function usePlayerPersistence({
       overrideCamp?: Coordinates,
       overrideExplored?: string[]
     ) => {
-      const localPlayerId = localStorage.getItem('astat_player_id');
-      if (!localPlayerId) return;
+      if (!userId) return;
 
       const curPlayer = overridePlayer || player;
       const curInv = overrideInventory || inventory;
@@ -94,7 +97,8 @@ export function usePlayerPersistence({
       const curExplored = overrideExplored || exploredSectors;
 
       const payload: any = {
-        id: localPlayerId,
+        id: userId,
+        email: userEmail || undefined,
         callsign: curPlayer.callsign || curPlayer.name,
         citizenship: curPlayer.citizenship,
         specialization: curPlayer.specialization,
@@ -125,25 +129,28 @@ export function usePlayerPersistence({
         console.warn('Network sync error:', err);
       }
     },
-    [player, inventory, coords, campCoords, exploredSectors]
+    [userId, userEmail, player, inventory, coords, campCoords, exploredSectors]
   );
 
   // Початкове завантаження профілю та відновлення/завершення AFK-маршу
   useEffect(() => {
-    const localPlayerId = localStorage.getItem('astat_player_id');
-    if (!localPlayerId) return;
+    if (!userId) {
+      setHasCompletedOnboarding(false);
+      setExpedition(null);
+      return;
+    }
 
     supabase
       .from('players')
       .select('*')
-      .eq('id', localPlayerId)
+      .eq('id', userId)
       .maybeSingle()
       .then(async ({ data, error }) => {
         if (!error && data) {
           const loadedSpec = data.specialization || 'scout';
           const computedMaxHp = loadedSpec === 'soldier' ? 120 : 100;
 
-          if (data.inventory && Array.isArray(data.inventory) && data.inventory.length > 0) {
+          if (data.inventory && Array.isArray(data.inventory)) {
             setInventory(data.inventory);
           }
 
@@ -217,7 +224,7 @@ export function usePlayerPersistence({
                   explored_sectors: baseExplored,
                   updated_at: new Date().toISOString()
                 })
-                .eq('id', localPlayerId)
+                .eq('id', userId)
                 .then(() => {});
             }
           }
@@ -241,33 +248,34 @@ export function usePlayerPersistence({
           }));
 
           setHasCompletedOnboarding(true);
+        } else {
+          setHasCompletedOnboarding(false);
         }
       });
-  }, []);
+  }, [userId]);
 
   // Періодична автосинхронізація кожні 20 секунд
   useEffect(() => {
-    if (!hasCompletedOnboarding) return;
+    if (!hasCompletedOnboarding || !userId) return;
     const interval = setInterval(() => {
       syncGameState();
     }, 20000);
     return () => clearInterval(interval);
-  }, [hasCompletedOnboarding, syncGameState]);
+  }, [hasCompletedOnboarding, userId, syncGameState]);
 
   // Жива синхронізація гравця з Supabase (Realtime)
   useEffect(() => {
-    const localPlayerId = localStorage.getItem('astat_player_id');
-    if (!localPlayerId) return;
+    if (!userId) return;
 
     const channel = supabase
-      .channel(`player-realtime-${localPlayerId}`)
+      .channel(`player-realtime-${userId}`)
       .on(
         'postgres_changes',
         {
           event: 'UPDATE',
           schema: 'public',
           table: 'players',
-          filter: `id=eq.${localPlayerId}`
+          filter: `id=eq.${userId}`
         },
         (payload) => {
           const data = payload.new;
@@ -299,7 +307,7 @@ export function usePlayerPersistence({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [userId]);
 
   return { syncGameState };
 }
