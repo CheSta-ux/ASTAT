@@ -24,6 +24,7 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { UnconsciousBanner } from './components/UnconsciousBanner';
 import { DesktopTabs, MobileBottomNav } from './components/AppNavigation';
 import { supabase } from './lib/supabase';
+import { useAuthSession } from './hooks/useAuthSession';
 
 const DEFAULT_COORDS: Coordinates = {
   x: 0,
@@ -65,7 +66,18 @@ export default function App() {
   const { notifications, notify } = useNotifications();
   const { radioMessages, sendMessage } = useRadioSync(player, notify);
 
+  const {
+    userId,
+    userEmail,
+    authLoading,
+    signInWithEmail,
+    signUpWithEmail,
+    signOut
+  } = useAuthSession();
+
   const { syncGameState } = usePlayerPersistence({
+    userId,
+    userEmail,
     defaultCoords: DEFAULT_COORDS,
     player,
     setPlayer,
@@ -156,6 +168,14 @@ export default function App() {
     syncGameState,
     notify
   });
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-[#0a0d0b] text-emerald-400 font-mono flex items-center justify-center text-xs">
+        Ініціалізація захищеного каналу звʼязку...
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#0a0d0b] text-[#d3ded5] font-mono selection:bg-[#2b5936] selection:text-white relative overflow-x-hidden flex flex-col justify-between pb-24 md:pb-0">
@@ -295,7 +315,14 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'profile' && <ProfileView player={player} campCoords={campCoords} />}
+        {activeTab === 'profile' && (
+          <ProfileView
+            player={player}
+            campCoords={campCoords}
+            userEmail={userEmail}
+            onSignOut={signOut}
+          />
+        )}
       </main>
 
       <MobileBottomNav activeTab={activeTab} setActiveTab={setActiveTab} isUnconscious={isUnconscious} notify={notify} />
@@ -323,6 +350,9 @@ export default function App() {
 
       {!hasCompletedOnboarding && (
         <OnboardingModal
+          userId={userId}
+          onSignIn={signInWithEmail}
+          onSignUp={signUpWithEmail}
           onNotify={notify}
           onComplete={async (data) => {
             const isWater = Boolean(data.isWaterSpawn);
@@ -359,14 +389,16 @@ export default function App() {
             setIsBooting(true);
 
             try {
-              let localPlayerId = localStorage.getItem('astat_player_id');
-              if (!localPlayerId) {
-                localPlayerId = crypto.randomUUID();
-                localStorage.setItem('astat_player_id', localPlayerId);
+              if (!userId) {
+                notify('Помилка: сесія авторизації не знайдена.', 'danger');
+                return;
               }
 
-              await supabase.from('players').upsert({
-                id: localPlayerId,
+              localStorage.setItem('astat_player_id', userId);
+
+              const { error } = await supabase.from('players').upsert({
+                id: userId,
+                email: userEmail || undefined,
                 callsign: data.callsign,
                 citizenship: data.citizenship,
                 specialization: data.specialization,
@@ -382,6 +414,10 @@ export default function App() {
                 explored_sectors: initialExplored,
                 updated_at: new Date().toISOString()
               });
+
+              if (error) {
+                console.warn('Помилка збереження гравця в Supabase:', error.message);
+              }
             } catch (err) {
               console.warn('Не вдалося зберегти гравця в Supabase:', err);
             }
