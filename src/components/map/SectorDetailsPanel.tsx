@@ -52,6 +52,7 @@ interface MobileQuickActionsProps {
   selectedTargetSearchStatus: SearchStatusInfo | null;
   isAtCamp: boolean;
   hasCampfire: boolean;
+  hasCamp: boolean;
   relocateCampCost: number;
   currentSearchStatus: SearchStatusInfo;
   currentOwnStash?: SectorStash | null;
@@ -71,6 +72,7 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
   selectedTargetSearchStatus,
   isAtCamp,
   hasCampfire,
+  hasCamp,
   relocateCampCost,
   currentSearchStatus,
   currentOwnStash,
@@ -174,11 +176,23 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
                 type="button"
                 onClick={onRelocateCamp}
                 disabled={!hasCampfire || Boolean(currentForeignCamp)}
-                title={!hasCampfire ? 'Потрібне створене Багаття' : `Перенести табір (${relocateCampCost} плат)`}
+                title={
+                  !hasCampfire
+                    ? 'Потрібне створене Багаття'
+                    : hasCamp
+                    ? `Перенести табір (${relocateCampCost} плат + 1 багаття)`
+                    : 'Розбити табір (1 багаття)'
+                }
                 className="py-2 px-2 bg-[#16271c] hover:bg-[#203828] disabled:bg-[#121c15] disabled:text-[#455749] border border-[#2a4732] disabled:border-[#1d2920] text-emerald-300 font-semibold text-xs rounded flex items-center justify-center gap-1.5 active:scale-95 transition"
               >
                 <Tent className="w-3.5 h-3.5 shrink-0" />
-                <span>{hasCampfire ? `Табір (${relocateCampCost})` : 'Потрібно багаття'}</span>
+                <span>
+                  {!hasCampfire
+                    ? 'Потрібно багаття'
+                    : hasCamp
+                    ? `Перенести (${relocateCampCost})`
+                    : 'Розбити табір'}
+                </span>
               </button>
             </div>
           )}
@@ -195,6 +209,7 @@ interface SectorDetailsSidebarProps {
   effectiveSpeedKmh: string;
   isAtCamp: boolean;
   hasCampfire: boolean;
+  hasCamp: boolean;
   currentSectorInfo: SectorDefinition;
   currentSearchStatus: SearchStatusInfo;
   currentForeignCamp?: OtherPlayerCamp | null;
@@ -219,6 +234,7 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
   effectiveSpeedKmh,
   isAtCamp,
   hasCampfire,
+  hasCamp,
   currentSectorInfo,
   currentSearchStatus,
   currentForeignCamp,
@@ -314,7 +330,7 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
               <div className="p-2.5 rounded bg-orange-950/60 border border-orange-600/80 text-orange-200 text-[11px] flex items-center gap-2">
                 <ShieldAlert className="w-4 h-4 text-orange-400 shrink-0" />
                 <span>
-                  Укріплений табір виживанця <b>«{currentForeignCamp.ownerCallsign}»</b>. Пошук предметів на території чужої бази заблоковано.
+                  Чужий Укріплений табір <b>«{currentForeignCamp.ownerCallsign}»</b>. Пошук предметів на території чужої бази заблоковано.
                 </span>
               </div>
             )}
@@ -366,15 +382,20 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
                   disabled={!hasCampfire || Boolean(currentForeignCamp)}
                   className="w-full py-2 px-3 bg-[#17261d] hover:bg-[#22382b] disabled:bg-[#131c15] disabled:text-[#4d5e52] border border-[#284732] disabled:border-[#1d2920] text-xs font-semibold rounded text-emerald-300 transition flex items-center justify-center gap-1.5"
                 >
-                  {hasCampfire ? (
+                  {!hasCampfire ? (
+                    <>
+                      <Flame className="w-3.5 h-3.5 text-amber-500/70 shrink-0" />
+                      <span>{hasCamp ? 'Перенести табір (потрібне багаття)' : 'Розбити табір (потрібне багаття)'}</span>
+                    </>
+                  ) : hasCamp ? (
                     <>
                       <Tent className="w-3.5 h-3.5 shrink-0" />
                       <span>Перенести табір ({relocateCampCost} плат + 1 багаття)</span>
                     </>
                   ) : (
                     <>
-                      <Flame className="w-3.5 h-3.5 text-amber-500/70 shrink-0" />
-                      <span>Перенести табір (потрібне багаття)</span>
+                      <Tent className="w-3.5 h-3.5 shrink-0" />
+                      <span>Розбити базовий табір (1 багаття)</span>
                     </>
                   )}
                 </button>

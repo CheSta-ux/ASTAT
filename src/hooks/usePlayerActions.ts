@@ -387,7 +387,11 @@ export function usePlayerActions({
   }, [coords, campCoords, player, setPlayer, notify, syncGameState]);
 
   const handleRelocateCamp = useCallback(() => {
-    const distToCamp = calculateHaversineDistanceMeters(coords.lat, coords.lng, campCoords.lat, campCoords.lng);
+    const isFirstCamp = !campCoords;
+    const distToCamp = campCoords
+      ? calculateHaversineDistanceMeters(coords.lat, coords.lng, campCoords.lat, campCoords.lng)
+      : Infinity;
+
     if (distToCamp < 50) {
       notify('Табір уже розбитий тут.', 'info');
       return;
@@ -396,7 +400,7 @@ export function usePlayerActions({
     const foreignCamp = getForeignCampAt(coords.lat, coords.lng);
     if (foreignCamp) {
       notify(
-        `🛡️ Тут розташований табір виживанця «${foreignCamp.ownerCallsign}». Перенесення бази неможливе!`,
+        `🛡️ Тут розташований табір виживанця «${foreignCamp.ownerCallsign}». Розбиття бази неможливе!`,
         'warn'
       );
       return;
@@ -404,13 +408,18 @@ export function usePlayerActions({
 
     const campfireItem = inventory.find((i) => i.id === 'campfire' && i.count > 0);
     if (!campfireItem) {
-      notify('🔥 Для розбиття табору потрібне створене Багаття (створіть у розділі Крафту)!', 'warn');
+      notify(
+        isFirstCamp
+          ? '🔥 Для розбиття першого табору потрібне створене Багаття (створіть у розділі Крафту)!'
+          : '🔥 Для перенесення табору потрібне створене Багаття (створіть у розділі Крафту)!',
+        'warn'
+      );
       return;
     }
 
-    const relocateCost = player.specialization === 'engineer' ? 50 : 100;
-    if (player.astatCoins < relocateCost) {
-      notify(`Для перенесення потрібно ${relocateCost} мікросхем!`, 'danger');
+    const relocateCost = isFirstCamp ? 0 : player.specialization === 'engineer' ? 50 : 100;
+    if (relocateCost > 0 && player.astatCoins < relocateCost) {
+      notify(`Для перенесення табору потрібно ${relocateCost} мікросхем!`, 'danger');
       return;
     }
 
@@ -418,15 +427,27 @@ export function usePlayerActions({
       .map((i) => (i.id === 'campfire' ? { ...i, count: i.count - 1 } : i))
       .filter((i) => i.count > 0);
 
+    const nextConditions = player.conditions.includes('comfort')
+      ? player.conditions
+      : [...player.conditions, 'comfort' as PlayerCondition];
+
     const nextPlayer: PlayerStats = {
       ...player,
-      astatCoins: Math.max(0, player.astatCoins - relocateCost)
+      astatCoins: Math.max(0, player.astatCoins - relocateCost),
+      conditions: nextConditions
     };
 
     setPlayer(nextPlayer);
     setInventory(nextInventory);
     setCampCoords({ ...coords });
-    notify(`🔥 Табір розбито на нових GPS: ${coords.lat.toFixed(5)}° N! (-1 Багаття, -${relocateCost} плат)`, 'success');
+
+    notify(
+      isFirstCamp
+        ? `⛺ Перший базовий табір розбито на GPS: ${coords.lat.toFixed(5)}° N! (-1 Багаття)`
+        : `🔥 Табір перенесено на нові GPS: ${coords.lat.toFixed(5)}° N! (-1 Багаття, -${relocateCost} плат)`,
+      'success'
+    );
+
     syncGameState(nextPlayer, nextInventory, undefined, coords);
   }, [coords, campCoords, getForeignCampAt, inventory, player, setPlayer, setInventory, setCampCoords, notify, syncGameState]);
 
