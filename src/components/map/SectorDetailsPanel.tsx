@@ -11,11 +11,13 @@ import {
   CheckCircle2,
   Archive,
   ShieldAlert,
-  Flame
+  Flame,
+  Users
 } from 'lucide-react';
 import type {
   Coordinates,
   ExpeditionState,
+  NearbyPlayer,
   OtherPlayerCamp,
   SectorDefinition,
   SectorStash
@@ -57,6 +59,7 @@ interface MobileQuickActionsProps {
   currentSearchStatus: SearchStatusInfo;
   currentOwnStash?: SectorStash | null;
   currentForeignCamp?: OtherPlayerCamp | null;
+  nearbyPlayers?: NearbyPlayer[];
   onStartExpedition: (targetCoords: Coordinates) => void;
   onSearch: () => void;
   onRest: () => void;
@@ -71,12 +74,13 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
   routeEstimates,
   selectedTargetSearchStatus,
   isAtCamp,
-  hasCampfire, 
+  hasCampfire,
   hasCamp,
   relocateCampCost,
   currentSearchStatus,
   currentOwnStash,
   currentForeignCamp,
+  nearbyPlayers = [],
   onStartExpedition,
   onSearch,
   onRest,
@@ -131,6 +135,18 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
 
       {!expedition && (!selectedTarget || isSelectedCurrent) && (
         <div className="space-y-2">
+          {nearbyPlayers.length > 0 && (
+            <div className="px-2.5 py-1.5 rounded-lg bg-[#101f15] border border-emerald-600/70 flex items-center justify-between gap-2 text-[11px]">
+              <span className="flex items-center gap-1.5 text-emerald-300 font-bold shrink-0">
+                <Users className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Поруч ({nearbyPlayers.length}):</span>
+              </span>
+              <span className="text-slate-200 truncate font-mono">
+                {nearbyPlayers.map((p) => p.callsign).join(', ')}
+              </span>
+            </div>
+          )}
+
           {currentOwnStash && onClaimOwnStash && (
             <button
               type="button"
@@ -214,6 +230,7 @@ interface SectorDetailsSidebarProps {
   currentSearchStatus: SearchStatusInfo;
   currentForeignCamp?: OtherPlayerCamp | null;
   currentOwnStash?: SectorStash | null;
+  nearbyPlayers?: NearbyPlayer[];
   relocateCampCost: number;
   selectedTarget: TargetSelection | null;
   isSelectedCurrent: boolean;
@@ -239,6 +256,7 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
   currentSearchStatus,
   currentForeignCamp,
   currentOwnStash,
+  nearbyPlayers = [],
   relocateCampCost,
   selectedTarget,
   isSelectedCurrent,
@@ -400,6 +418,56 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
                   )}
                 </button>
               </>
+            )}
+
+            {/* Інші активні виживанці в межах поточного сектора (< 50 м) */}
+            {nearbyPlayers.length > 0 && (
+              <div className="mt-3 p-2.5 rounded-lg bg-[#111f16] border border-emerald-600/70 space-y-2">
+                <div className="text-[10px] uppercase tracking-wider text-emerald-300 font-bold flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Виживанці в секторі ({nearbyPlayers.length})</span>
+                  </span>
+                  <span className="text-[9px] text-emerald-400/80">&lt; 50м</span>
+                </div>
+                <div className="space-y-1.5">
+                  {nearbyPlayers.map((np) => {
+                    const isDowned = np.hp <= 0 || np.conditions.includes('unconscious');
+                    const isZomb = np.conditions.includes('zombified');
+                    return (
+                      <div
+                        key={np.id}
+                        className="flex items-center justify-between gap-2 bg-[#0a130d] px-2.5 py-1.5 rounded border border-[#223b29] text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-100 truncate flex items-center gap-1.5">
+                            <span>{np.callsign}</span>
+                            {isZomb && <span className="text-[9px] text-red-400 font-bold">[ЗОМБІ]</span>}
+                          </div>
+                          <div className="text-[10px] text-[#7c9c84]">
+                            {np.specialization === 'scout'
+                              ? 'Розвідник'
+                              : np.specialization === 'soldier'
+                              ? 'Штурмовик'
+                              : np.specialization === 'medic'
+                              ? 'Медик'
+                              : 'Технік'}
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded border shrink-0 ${
+                            isDowned
+                              ? 'bg-red-950/90 border-red-500 text-red-200 animate-pulse'
+                              : 'bg-emerald-950/80 border-emerald-600/70 text-emerald-300'
+                          }`}
+                        >
+                          {isDowned ? 'SOS / 0 HP' : `${np.hp}/${np.maxHp} HP`}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </div>
         </div>

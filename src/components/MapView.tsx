@@ -14,6 +14,7 @@ import {
 import type {
   Coordinates,
   ExpeditionState,
+  NearbyPlayer, // <-- Онлайн гравці в секторі
   NotificationState,
   OtherPlayerCamp,
   PlayerStats,
@@ -58,6 +59,7 @@ interface MapViewProps {
   onClaimOwnStash?: (stash: SectorStash) => void;
   environment?: WorldEnvironment;
   hasCampfire?: boolean;
+  nearbyPlayers?: NearbyPlayer[];
 }
 
 export const MapView: React.FC<MapViewProps> = ({
@@ -80,7 +82,8 @@ export const MapView: React.FC<MapViewProps> = ({
   currentForeignCamp,
   onClaimOwnStash,
   environment,
-  hasCampfire = false
+  hasCampfire = false,
+  nearbyPlayers = []
 }) => {
   const zoom = 16;
 
@@ -500,6 +503,7 @@ export const MapView: React.FC<MapViewProps> = ({
           onRest={onRest}
           onRelocateCamp={onRelocateCamp}
           onClaimOwnStash={onClaimOwnStash}
+          nearbyPlayers={nearbyPlayers}
         />
 
         <div className="mt-1.5 pt-1.5 border-t border-[#1a291f] flex items-center justify-between text-[10px] text-[#7c9683] z-30 bg-[#08100b]/90 px-2 py-1 rounded backdrop-blur-md">
@@ -534,6 +538,7 @@ export const MapView: React.FC<MapViewProps> = ({
         onRelocateCamp={onRelocateCamp}
         onClaimOwnStash={onClaimOwnStash}
         onOpenAfkModal={onOpenAfkModal}
+        nearbyPlayers={nearbyPlayers}
       />
     </div>
   );

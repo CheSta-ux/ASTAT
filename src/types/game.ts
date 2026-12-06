@@ -132,3 +132,15 @@ export interface WorldEnvironment {
   speedMultiplier: number;   // Множник швидкості маршу
   hungerMultiplier: number;  // Множник витрати ситості
 }
+
+export interface NearbyPlayer {
+  id: string;
+  callsign: string;
+  specialization: Specialization;
+  hp: number;
+  maxHp: number;
+  conditions: PlayerCondition[];
+  lat: number;
+  lng: number;
+  updatedAt: string;
+}

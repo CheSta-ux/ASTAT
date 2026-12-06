@@ -25,6 +25,7 @@ import { UnconsciousBanner } from './components/UnconsciousBanner';
 import { DesktopTabs, MobileBottomNav } from './components/AppNavigation';
 import { supabase } from './lib/supabase';
 import { useAuthSession } from './hooks/useAuthSession';
+import { useSectorPlayers } from './hooks/useSectorPlayers';
 
 const DEFAULT_COORDS: Coordinates = {
   x: 0,
@@ -74,6 +75,8 @@ export default function App() {
     signUpWithEmail,
     signOut
   } = useAuthSession();
+
+  const { nearbyPlayers } = useSectorPlayers(userId, coords);
 
   const { syncGameState } = usePlayerPersistence({
     userId,
@@ -293,6 +296,7 @@ export default function App() {
             onClaimOwnStash={handleClaimOwnStash}
             environment={worldEnvironment}
             hasCampfire={hasCampfire}
+            nearbyPlayers={nearbyPlayers}
           />
         )}
 
