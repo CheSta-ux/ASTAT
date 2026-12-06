@@ -482,6 +482,7 @@ export const MapView: React.FC<MapViewProps> = ({
           routeEstimates={routeEstimates}
           selectedTargetSearchStatus={selectedTargetSearchStatus}
           isAtCamp={isAtCamp}
+          hasCamp={Boolean(campCoords)}
           hasCampfire={hasCampfire}
           relocateCampCost={relocateCampCost}
           currentSearchStatus={currentSearchStatus}
@@ -509,6 +510,8 @@ export const MapView: React.FC<MapViewProps> = ({
         expeditionTargetCoords={expeditionTargetCoords}
         effectiveSpeedKmh={effectiveSpeedKmh}
         isAtCamp={isAtCamp}
+        hasCamp={Boolean(campCoords)}
+        hasCampfire={hasCampfire}
         currentSectorInfo={currentSectorInfo}
         currentSearchStatus={currentSearchStatus}
         currentForeignCamp={currentForeignCamp}
@@ -523,7 +526,6 @@ export const MapView: React.FC<MapViewProps> = ({
         onRest={onRest}
         onRelocateCamp={onRelocateCamp}
         onClaimOwnStash={onClaimOwnStash}
-        hasCampfire={hasCampfire}
         onOpenAfkModal={onOpenAfkModal}
       />
     </div>
