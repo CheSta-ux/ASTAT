@@ -138,7 +138,8 @@ export default function App() {
     currentSectorSearchesLeft,
     handleSearch,
     handleResolveSearchChoice,
-    handleContinueSearch
+    handleContinueSearch,
+    handleCancelSearch
   } = useSectorSearch({
     coords,
     campCoords,
@@ -386,6 +387,7 @@ export default function App() {
           specialization={player.specialization}
           searchesLeft={currentSectorSearchesLeft}
           onSelectChoice={handleResolveSearchChoice}
+          onCancelSearch={handleCancelSearch}
           onContinue={handleContinueSearch}
           onClose={() => setActiveSearchEvent(null)}
         />

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { Coordinates, ExpeditionState, InventoryItem, OtherPlayerCamp, PlayerStats, TabType } from '../types/game';
 import { getSearchEventForBiome } from '../constants/searchEvents';
 import type { SearchEventChoice } from '../constants/searchEvents';
@@ -193,17 +193,17 @@ export function useSectorSearch({
     notify
   ]);
 
-  const handleResolveSearchChoice = useCallback(
-    async (choice: SearchEventChoice) => {
-      if (!activeSearchEvent || activeSearchEvent.resolved) return;
-
-      const { sectorName, sectorBiome } = activeSearchEvent;
+  // Розрахунок підсумків обшуку після завершення таймера
+  const executeSearchOutcome = useCallback(
+    async (eventSnapshot: ActiveSearchEventState, choice: SearchEventChoice) => {
+      const { sectorName, sectorBiome } = eventSnapshot;
       const roll = Math.random();
 
       const nextPlayer: PlayerStats = { ...player };
       const nextInventory: InventoryItem[] = [...inventory];
       const isZombified = nextPlayer.conditions.includes('zombified');
 
+      // 1. Пастка
       if (choice.trapChance > 0 && roll < choice.trapChance) {
         const dmg =
           player.specialization === 'soldier'
@@ -225,7 +225,8 @@ export function useSectorSearch({
         syncGameState(nextPlayer, nextInventory);
 
         setActiveSearchEvent({
-          ...activeSearchEvent,
+          ...eventSnapshot,
+          inProgress: undefined,
           resolved: {
             outcome: 'trap',
             narrative: choice.trapNarrative || 'Під час обшуку спрацювала прихована пастка!',
@@ -243,6 +244,7 @@ export function useSectorSearch({
         return;
       }
 
+      // 2. Успішний лут
       if (Math.random() < choice.lootChance) {
         const foundItem = getRandomLoot(sectorBiome, sectorName, choice.preferredLootIds);
         let chipsFound = 0;
@@ -310,7 +312,8 @@ export function useSectorSearch({
         syncGameState(nextPlayer, nextInventory);
 
         setActiveSearchEvent({
-          ...activeSearchEvent,
+          ...eventSnapshot,
+          inProgress: undefined,
           resolved: {
             outcome: 'loot',
             narrative: choice.successNarrative,
@@ -340,8 +343,10 @@ export function useSectorSearch({
         return;
       }
 
+      // 3. Порожньо
       setActiveSearchEvent({
-        ...activeSearchEvent,
+        ...eventSnapshot,
+        inProgress: undefined,
         resolved: {
           outcome: 'empty',
           narrative: choice.emptyNarrative
@@ -351,7 +356,6 @@ export function useSectorSearch({
       onSearchCompleted?.(sectorBiome, sectorName);
     },
     [
-      activeSearchEvent,
       player,
       inventory,
       coords,
@@ -365,6 +369,62 @@ export function useSectorSearch({
     ]
   );
 
+  const executeOutcomeRef = useRef(executeSearchOutcome);
+  executeOutcomeRef.current = executeSearchOutcome;
+  const finalizingRef = useRef(false);
+
+  // Таймер очікування завершення обшуку
+  useEffect(() => {
+    const inProgress = activeSearchEvent?.inProgress;
+    if (!inProgress || !activeSearchEvent) {
+      finalizingRef.current = false;
+      return;
+    }
+
+    const checkCompletion = () => {
+      if (Date.now() >= inProgress.endsAt && !finalizingRef.current) {
+        finalizingRef.current = true;
+        executeOutcomeRef.current(activeSearchEvent, inProgress.choice);
+      }
+    };
+
+    checkCompletion();
+    const timer = setInterval(checkCompletion, 250);
+    return () => clearInterval(timer);
+  }, [activeSearchEvent]);
+
+  // Вибір тактики запускає процес обшуку з таймером
+  const handleResolveSearchChoice = useCallback(
+    async (choice: SearchEventChoice) => {
+      if (!activeSearchEvent || activeSearchEvent.resolved || activeSearchEvent.inProgress) return;
+
+      let durationSec = 20;
+      if (choice.riskLevel === 'high') durationSec = 32;
+      else if (choice.riskLevel === 'class') durationSec = 14;
+
+      if (player.specialization === 'scout' && choice.riskLevel !== 'class') {
+        durationSec = Math.max(10, Math.round(durationSec * 0.8));
+      }
+
+      const now = Date.now();
+      setActiveSearchEvent({
+        ...activeSearchEvent,
+        inProgress: {
+          choice,
+          startedAt: now,
+          endsAt: now + durationSec * 1000,
+          totalSeconds: durationSec
+        }
+      });
+    },
+    [activeSearchEvent, player.specialization]
+  );
+
+  const handleCancelSearch = useCallback(() => {
+    setActiveSearchEvent(null);
+    notify('Обшук перервано.', 'info');
+  }, [notify]);
+
   const currentSectorSearchesLeft = getSectorSearchStatus(coords.lat, coords.lng, sectorSearches).searchesLeft;
 
   return {
@@ -374,6 +434,7 @@ export function useSectorSearch({
     currentSectorSearchesLeft,
     handleSearch,
     handleResolveSearchChoice,
-    handleContinueSearch
+    handleContinueSearch,
+    handleCancelSearch
   };
 }

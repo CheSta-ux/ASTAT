@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Compass,
   Shield,
@@ -10,7 +10,10 @@ import {
   Skull,
   Sparkles,
   Eye,
-  Archive
+  Archive,
+  Clock,
+  Loader2,
+  XCircle
 } from 'lucide-react';
 import type { InventoryItem, Specialization } from '../types/game';
 import type { SearchEventChoice, SearchEventScenario } from '../constants/searchEvents';
@@ -19,6 +22,12 @@ export interface ActiveSearchEventState {
   scenario: SearchEventScenario;
   sectorName: string;
   sectorBiome: string;
+  inProgress?: {
+    choice: SearchEventChoice;
+    startedAt: number;
+    endsAt: number;
+    totalSeconds: number;
+  };
   resolved?: {
     outcome: 'loot' | 'trap' | 'empty';
     narrative: string;
@@ -41,6 +50,7 @@ interface SearchEventModalProps {
   specialization: Specialization;
   searchesLeft?: number;
   onSelectChoice: (choice: SearchEventChoice) => void;
+  onCancelSearch?: () => void;
   onContinue?: () => void;
   onClose: () => void;
   embedded?: boolean;
@@ -53,18 +63,76 @@ const SPEC_LABELS: Record<Specialization, { label: string; icon: React.ReactNode
   medic: { label: 'НАВИЧКА МЕДИКА', icon: <HeartPulse className="w-3.5 h-3.5 text-rose-400" /> }
 };
 
+const getSearchDurationSeconds = (riskLevel: SearchEventChoice['riskLevel'], spec: Specialization): number => {
+  let base = 22;
+  if (riskLevel === 'high') base = 32;
+  else if (riskLevel === 'class') base = 14;
+  else base = 20;
+
+  if (spec === 'scout' && riskLevel !== 'class') {
+    base = Math.max(10, Math.round(base * 0.8));
+  }
+  return base;
+};
+
+const getProgressStages = (riskLevel: SearchEventChoice['riskLevel']) => {
+  if (riskLevel === 'high') {
+    return [
+      'Проникнення в глибину обʼєкта та розчищення уламків...',
+      'Перевірка прихованих порожнин і завалених ніш...',
+      'Огляд вцілілих ящиків та оцінка стану знахідок...'
+    ];
+  }
+  if (riskLevel === 'class') {
+    return [
+      'Застосування професійних тактичних навичок огляду...',
+      'Швидка нейтралізація загроз та перевірка схованок...',
+      'Фіксація та пакування придатних ресурсів...'
+    ];
+  }
+  return [
+    'Обережний огляд периметра та підходів...',
+    'Перевірка поверхневих укриттів і залишків спорядження...',
+    'Завершення розвідки точки...'
+  ];
+};
+
 export const SearchEventModal: React.FC<SearchEventModalProps> = ({
   eventState,
   specialization,
   searchesLeft,
   onSelectChoice,
+  onCancelSearch,
   onContinue,
   onClose,
   embedded = false
 }) => {
-  const { scenario, sectorName, resolved } = eventState;
+  const { scenario, sectorName, inProgress, resolved } = eventState;
   const specMeta = SPEC_LABELS[specialization];
   const hasMoreAttempts = typeof searchesLeft === 'number' && searchesLeft > 0;
+
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    if (!inProgress) return;
+    setNow(Date.now());
+    const interval = setInterval(() => {
+      setNow(Date.now());
+    }, 250);
+    return () => clearInterval(interval);
+  }, [inProgress]);
+
+  const progressStats = inProgress
+    ? (() => {
+        const totalMs = Math.max(1000, inProgress.endsAt - inProgress.startedAt);
+        const elapsedMs = Math.max(0, now - inProgress.startedAt);
+        const remainingSec = Math.max(0, Math.ceil((inProgress.endsAt - now) / 1000));
+        const percent = Math.min(100, Math.max(0, Math.round((elapsedMs / totalMs) * 100)));
+        const stages = getProgressStages(inProgress.choice.riskLevel);
+        const stageIdx = percent < 35 ? 0 : percent < 75 ? 1 : 2;
+        return { remainingSec, percent, activeStageText: stages[stageIdx] };
+      })()
+    : null;
 
   return (
     <div
@@ -92,7 +160,7 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
         </div>
 
         {/* Етап 1: Вибір тактики дій */}
-        {!resolved ? (
+        {!inProgress && !resolved ? (
           <div className="space-y-2.5">
             <div className="text-[11px] uppercase tracking-wider text-[#7fa188] font-bold">
               Оберіть тактику обшуку:
@@ -101,6 +169,7 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
             {scenario.choices.map((choice) => {
               const isClassChoice = choice.riskLevel === 'class';
               const isHighRisk = choice.riskLevel === 'high';
+              const estSeconds = getSearchDurationSeconds(choice.riskLevel, specialization);
 
               return (
                 <button
@@ -135,15 +204,61 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
                     )}
                   </div>
 
-                  <div className="text-[11px] text-[#92ad99]">
-                    {choice.sublabel}
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#92ad99]">
+                    <span>{choice.sublabel}</span>
+                    <span className="text-emerald-300 font-bold flex items-center gap-1 shrink-0">
+                      <Clock className="w-3 h-3" /> ~{estSeconds}с
+                    </span>
                   </div>
                 </button>
               );
             })}
           </div>
-        ) : (
-          /* Етап 2: Результат обраної дії */
+        ) : inProgress && progressStats ? (
+          /* Етап 2: Активний процес обшуку в реальному часі */
+          <div className="space-y-3.5 animate-in fade-in duration-200">
+            <div className="p-4 rounded-lg bg-[#09120c] border border-emerald-600/70 space-y-3 shadow-inner">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-xs sm:text-sm font-bold text-emerald-300">
+                  <Loader2 className="w-4 h-4 animate-spin text-emerald-400 shrink-0" />
+                  <span>ТРИВАЄ ОБШУК ЛОКАЦІЇ...</span>
+                </span>
+                <span className="text-sm font-bold text-amber-300 bg-amber-950/60 border border-amber-600/60 px-2.5 py-0.5 rounded">
+                  {progressStats.remainingSec} с
+                </span>
+              </div>
+
+              <div className="text-xs text-[#9cb8a4]">
+                Обрана тактика: <b className="text-slate-100">{inProgress.choice.label}</b>
+              </div>
+
+              {/* Прогрес-бар */}
+              <div className="w-full bg-[#132117] h-2.5 rounded-full overflow-hidden border border-[#284a32] p-0.5">
+                <div
+                  className="bg-emerald-400 h-full rounded-full transition-all duration-200 shadow-[0_0_10px_rgba(52,211,153,0.75)]"
+                  style={{ width: `${progressStats.percent}%` }}
+                />
+              </div>
+
+              <div className="flex items-center justify-between text-[11px] text-[#7ca186]">
+                <span className="italic animate-pulse">{progressStats.activeStageText}</span>
+                <b className="text-emerald-300 shrink-0 ml-2">{progressStats.percent}%</b>
+              </div>
+            </div>
+
+            {onCancelSearch && (
+              <button
+                type="button"
+                onClick={onCancelSearch}
+                className="w-full py-2 bg-[#1a1414] hover:bg-[#291b1b] border border-red-900/70 text-red-300/90 font-semibold text-xs rounded-lg transition flex items-center justify-center gap-1.5"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                <span>Перервати обшук та повернутися на карту</span>
+              </button>
+            )}
+          </div>
+        ) : resolved ? (
+          /* Етап 3: Результат обраної дії */
           <div className="space-y-3 animate-in fade-in duration-200">
             <div
               className={`p-3.5 rounded-lg border space-y-2.5 ${
@@ -261,7 +376,7 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
               )}
             </div>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );
