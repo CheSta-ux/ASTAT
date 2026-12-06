@@ -3,7 +3,7 @@ import type { Coordinates, PlayerStats, Specialization } from '../types/game';
 
 interface ProfileViewProps {
   player: PlayerStats;
-  campCoords: Coordinates;
+  campCoords: Coordinates | null;
   userEmail?: string | null;
   onSignOut?: () => void;
 }
@@ -95,7 +95,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="flex flex-col pt-1 border-t border-[#1c291f]">
               <span className="text-[#6d8574]">GPS-координати Бази:</span>
               <span className="font-mono text-emerald-300 font-semibold text-[11px]">
-                {campCoords.lat.toFixed(5)}° N, {campCoords.lng.toFixed(5)}° E
+                {campCoords
+                  ? `${campCoords.lat.toFixed(5)}° N, ${campCoords.lng.toFixed(5)}° E`
+                  : 'Не розбито (польовий режим)'}
               </span>
             </div>
             {userEmail && (

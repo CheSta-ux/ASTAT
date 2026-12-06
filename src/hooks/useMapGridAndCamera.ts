@@ -28,7 +28,7 @@ import {
 
 interface UseMapGridAndCameraProps {
   coords: Coordinates;
-  campCoords: Coordinates;
+  campCoords: Coordinates | null;
   player: PlayerStats;
   expedition: ExpeditionState | null;
   selectedTarget: TargetSelection | null;
@@ -60,7 +60,6 @@ export function useMapGridAndCamera({
   const cancelArrivalAnimRef = useRef<(() => void) | null>(null);
   const [arrivalPulse, setArrivalPulse] = useState(false);
 
-  // Плавне наведення камери та імпульс прибуття до нової локації
   useEffect(() => {
     const prev = prevCoordsRef.current;
     prevCoordsRef.current = { lat: coords.lat, lng: coords.lng };
@@ -146,7 +145,10 @@ export function useMapGridAndCamera({
   }, []);
 
   const playerWorld = useMemo(() => latLngToWorldPixel(coords.lat, coords.lng, zoom), [coords.lat, coords.lng, zoom]);
-  const campWorld = useMemo(() => latLngToWorldPixel(campCoords.lat, campCoords.lng, zoom), [campCoords.lat, campCoords.lng, zoom]);
+  const campWorld = useMemo(
+    () => (campCoords ? latLngToWorldPixel(campCoords.lat, campCoords.lng, zoom) : null),
+    [campCoords?.lat, campCoords?.lng, zoom]
+  );
 
   const cameraWorld = useMemo(
     () => ({
@@ -170,19 +172,25 @@ export function useMapGridAndCamera({
   );
 
   const campScreen = useMemo(
-    () => ({
-      x: campWorld.x - cameraWorld.x + containerSize.width / 2,
-      y: campWorld.y - cameraWorld.y + containerSize.height / 2
-    }),
-    [campWorld.x, campWorld.y, cameraWorld.x, cameraWorld.y, containerSize.width, containerSize.height]
+    () =>
+      campWorld
+        ? {
+            x: campWorld.x - cameraWorld.x + containerSize.width / 2,
+            y: campWorld.y - cameraWorld.y + containerSize.height / 2
+          }
+        : null,
+    [campWorld, cameraWorld.x, cameraWorld.y, containerSize.width, containerSize.height]
   );
 
   const distanceToCampMeters = useMemo(
-    () => Math.round(calculateHaversineDistanceMeters(coords.lat, coords.lng, campCoords.lat, campCoords.lng)),
-    [coords.lat, coords.lng, campCoords.lat, campCoords.lng]
+    () =>
+      campCoords
+        ? Math.round(calculateHaversineDistanceMeters(coords.lat, coords.lng, campCoords.lat, campCoords.lng))
+        : null,
+    [coords.lat, coords.lng, campCoords]
   );
 
-  const isAtCamp = distanceToCampMeters < 50;
+  const isAtCamp = distanceToCampMeters !== null && distanceToCampMeters < 50;
   const liveRadarRadius = environment?.radarRadiusMeters ?? 165;
 
   const effectiveSpeedKmh = useMemo(() => {
@@ -219,22 +227,24 @@ export function useMapGridAndCamera({
     return tiles;
   }, [cameraWorld.x, cameraWorld.y, containerSize.width, containerSize.height, zoom]);
 
+  const gridOrigin = campCoords || coords;
+
   const gridStep = useMemo(() => {
-    const stepN = offsetGeoBySectors(campCoords.lat, campCoords.lng, 0, 1);
-    const stepE = offsetGeoBySectors(campCoords.lat, campCoords.lng, 1, 0);
+    const stepN = offsetGeoBySectors(gridOrigin.lat, gridOrigin.lng, 0, 1);
+    const stepE = offsetGeoBySectors(gridOrigin.lat, gridOrigin.lng, 1, 0);
     return {
-      dLat: stepN.lat - campCoords.lat,
-      dLng: stepE.lng - campCoords.lng
+      dLat: stepN.lat - gridOrigin.lat,
+      dLng: stepE.lng - gridOrigin.lng
     };
-  }, [campCoords.lat, campCoords.lng]);
+  }, [gridOrigin.lat, gridOrigin.lng]);
 
   const cameraGridCenter = useMemo(() => {
     if (!gridStep.dLat || !gridStep.dLng) return { gx: 0, gy: 0 };
     return {
-      gx: Math.round((cameraLatLng.lng - campCoords.lng) / gridStep.dLng),
-      gy: Math.round((cameraLatLng.lat - campCoords.lat) / gridStep.dLat)
+      gx: Math.round((cameraLatLng.lng - gridOrigin.lng) / gridStep.dLng),
+      gy: Math.round((cameraLatLng.lat - gridOrigin.lat) / gridStep.dLat)
     };
-  }, [cameraLatLng.lat, cameraLatLng.lng, campCoords.lat, campCoords.lng, gridStep]);
+  }, [cameraLatLng.lat, cameraLatLng.lng, gridOrigin.lat, gridOrigin.lng, gridStep]);
 
   const expeditionTargetCoords = useMemo(() => {
     if (!expedition) return null;
@@ -253,7 +263,7 @@ export function useMapGridAndCamera({
     const radY = 6;
     for (let dy = cameraGridCenter.gy + radY; dy >= cameraGridCenter.gy - radY; dy--) {
       for (let dx = cameraGridCenter.gx - radX; dx <= cameraGridCenter.gx + radX; dx++) {
-        const geo = offsetGeoBySectors(campCoords.lat, campCoords.lng, dx, dy);
+        const geo = offsetGeoBySectors(gridOrigin.lat, gridOrigin.lng, dx, dy);
         const sLat = Number(geo.lat.toFixed(5));
         const sLng = Number(geo.lng.toFixed(5));
         const key = `${sLat.toFixed(5)}-${sLng.toFixed(5)}`;
@@ -289,15 +299,19 @@ export function useMapGridAndCamera({
 
     const pKey = `${coords.lat.toFixed(5)}-${coords.lng.toFixed(5)}`;
     if (!map.has(pKey)) map.set(pKey, { lat: Number(coords.lat.toFixed(5)), lng: Number(coords.lng.toFixed(5)), key: pKey });
-    const cKey = `${campCoords.lat.toFixed(5)}-${campCoords.lng.toFixed(5)}`;
-    if (!map.has(cKey)) map.set(cKey, { lat: Number(campCoords.lat.toFixed(5)), lng: Number(campCoords.lng.toFixed(5)), key: cKey });
+
+    if (campCoords) {
+      const cKey = `${campCoords.lat.toFixed(5)}-${campCoords.lng.toFixed(5)}`;
+      if (!map.has(cKey)) map.set(cKey, { lat: Number(campCoords.lat.toFixed(5)), lng: Number(campCoords.lng.toFixed(5)), key: cKey });
+    }
 
     return Array.from(map.values());
   }, [
     cameraGridCenter.gx,
     cameraGridCenter.gy,
-    campCoords.lat,
-    campCoords.lng,
+    gridOrigin.lat,
+    gridOrigin.lng,
+    campCoords,
     exploredSectors,
     coords.lat,
     coords.lng,
@@ -344,7 +358,9 @@ export function useMapGridAndCamera({
   const visibleSectors = useMemo(() => {
     return sectorList.map((sec) => {
       const distFromPlayer = calculateHaversineDistanceMeters(coords.lat, coords.lng, sec.lat, sec.lng);
-      const distFromCamp = calculateHaversineDistanceMeters(sec.lat, sec.lng, campCoords.lat, campCoords.lng);
+      const distFromCamp = campCoords
+        ? calculateHaversineDistanceMeters(sec.lat, sec.lng, campCoords.lat, campCoords.lng)
+        : Infinity;
       const isCampSector = distFromCamp < 45;
       const isCurrentPlayerPos = distFromPlayer < 45;
 
@@ -547,12 +563,12 @@ export function useMapGridAndCamera({
       };
     }
 
-    if (Math.hypot(campScreen.x - clickScreenX, campScreen.y - clickScreenY) < 32) {
+    if (campCoords && campScreen && Math.hypot(campScreen.x - clickScreenX, campScreen.y - clickScreenY) < 32) {
       return {
         lat: campCoords.lat,
         lng: campCoords.lng,
         data: createSectorData(campCoords.lat, campCoords.lng, false, false, true),
-        dist: distanceToCampMeters,
+        dist: distanceToCampMeters ?? 0,
         isFog: false
       };
     }
@@ -577,16 +593,18 @@ export function useMapGridAndCamera({
     const clickWorldY = cameraWorld.y - containerSize.height / 2 + clickScreenY;
     const clickGeo = worldPixelToLatLng(clickWorldX, clickWorldY, zoom);
 
-    const targetGy = Math.round((clickGeo.lat - campCoords.lat) / gridStep.dLat);
-    const targetGx = Math.round((clickGeo.lng - campCoords.lng) / gridStep.dLng);
+    const targetGy = Math.round((clickGeo.lat - gridOrigin.lat) / gridStep.dLat);
+    const targetGx = Math.round((clickGeo.lng - gridOrigin.lng) / gridStep.dLng);
 
-    const snappedGeo = offsetGeoBySectors(campCoords.lat, campCoords.lng, targetGx, targetGy);
+    const snappedGeo = offsetGeoBySectors(gridOrigin.lat, gridOrigin.lng, targetGx, targetGy);
     const sLat = Number(snappedGeo.lat.toFixed(5));
     const sLng = Number(snappedGeo.lng.toFixed(5));
     const sKey = `${sLat.toFixed(5)}-${sLng.toFixed(5)}`;
 
     const dist = Math.round(calculateHaversineDistanceMeters(coords.lat, coords.lng, sLat, sLng));
-    const isCamp = calculateHaversineDistanceMeters(sLat, sLng, campCoords.lat, campCoords.lng) < 45;
+    const isCamp = campCoords
+      ? calculateHaversineDistanceMeters(sLat, sLng, campCoords.lat, campCoords.lng) < 45
+      : false;
     const isFog = !exploredSet.has(sKey) && dist > liveRadarRadius && !isCamp;
     const rawClass = terrainCacheRef.current[sKey] || radarMap[sKey];
 
@@ -624,11 +642,13 @@ export function useMapGridAndCamera({
     expeditionTargetCoords,
     isPanned: Math.hypot(panPx.x, panPx.y) > 20,
     centerOnPlayer: () => setPanPx({ x: 0, y: 0 }),
-    centerOnCamp: () =>
+    centerOnCamp: () => {
+      if (!campWorld) return;
       setPanPx({
         x: playerWorld.x - campWorld.x,
         y: playerWorld.y - campWorld.y
-      }),
+      });
+    },
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,

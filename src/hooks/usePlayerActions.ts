@@ -26,8 +26,8 @@ interface UsePlayerActionsProps {
   setInventory: React.Dispatch<React.SetStateAction<InventoryItem[]>>;
   coords: Coordinates;
   setCoords: React.Dispatch<React.SetStateAction<Coordinates>>;
-  campCoords: Coordinates;
-  setCampCoords: React.Dispatch<React.SetStateAction<Coordinates>>;
+  campCoords: Coordinates | null;
+  setCampCoords: React.Dispatch<React.SetStateAction<Coordinates | null>>;
   exploredSectors: string[];
   setExploredSectors: React.Dispatch<React.SetStateAction<string[]>>;
   expedition: ExpeditionState | null;
@@ -50,7 +50,7 @@ interface UsePlayerActionsProps {
     overridePlayer?: PlayerStats,
     overrideInventory?: InventoryItem[],
     overrideCoords?: Coordinates,
-    overrideCamp?: Coordinates,
+    overrideCamp?: Coordinates | null,
     overrideExplored?: string[]
   ) => Promise<void>;
   notify: NotifyFn;
@@ -128,7 +128,8 @@ export function usePlayerActions({
       droppedCoins
     );
 
-    const respawnCoords = { ...campCoords };
+    const hasCamp = Boolean(campCoords);
+    const respawnCoords = campCoords ? { ...campCoords } : { ...coords };
     setCoords(respawnCoords);
     setSelectedTarget(null);
     setExpedition(null);
@@ -137,9 +138,10 @@ export function usePlayerActions({
 
     const respawnMaxHp = player.specialization === 'soldier' ? 120 : 100;
     const respawnHp = player.specialization === 'soldier' ? 72 : 60;
+    const baseConds: PlayerCondition[] = hasCamp ? ['comfort'] : [];
     const preservedConditions: PlayerCondition[] = player.conditions.includes('zombified')
-      ? ['comfort', 'zombified']
-      : ['comfort'];
+      ? [...baseConds, 'zombified']
+      : baseConds;
 
     const respawnedPlayer: PlayerStats = {
       ...player,
@@ -156,7 +158,9 @@ export function usePlayerActions({
     notify(
       stashCreated
         ? `💀 Ви загинули. На координатах [${deathLat.toFixed(4)}°, ${deathLng.toFixed(4)}°] залишився схрон (${lostItemsCount} речей)!`
-        : `💀 Ви здалися та загинули. Повернення до базового табору.`,
+        : hasCamp
+        ? `💀 Ви здалися та загинули. Повернення до базового табору.`
+        : `💀 Ви здалися та загинули. Ви опритомніли на місці падіння без спорядження.`,
       'danger'
     );
     setActiveTab('map');
@@ -218,7 +222,9 @@ export function usePlayerActions({
         lng: coords.lng
       };
 
-      const distFromCamp = calculateHaversineDistanceMeters(destCoords.lat, destCoords.lng, campCoords.lat, campCoords.lng);
+      const distFromCamp = campCoords
+        ? calculateHaversineDistanceMeters(destCoords.lat, destCoords.lng, campCoords.lat, campCoords.lng)
+        : Infinity;
       const isAtCamp = distFromCamp < 50;
 
       const cachedDestTerrain = getCachedSectorTerrain(destCoords.lat, destCoords.lng);
@@ -261,6 +267,8 @@ export function usePlayerActions({
 
         if (distFromCamp >= 50) {
           conditions = conditions.filter((c) => c !== 'comfort');
+        } else if (!conditions.includes('comfort')) {
+          conditions.push('comfort');
         }
 
         updatedPlayer = {
@@ -364,7 +372,9 @@ export function usePlayerActions({
   );
 
   const handleRest = useCallback(() => {
-    const distToCamp = calculateHaversineDistanceMeters(coords.lat, coords.lng, campCoords.lat, campCoords.lng);
+    const distToCamp = campCoords
+      ? calculateHaversineDistanceMeters(coords.lat, coords.lng, campCoords.lat, campCoords.lng)
+      : Infinity;
     if (distToCamp >= 50) {
       notify('Повноцінний відпочинок можливий лише в Таборі.', 'warn');
       return;
@@ -504,7 +514,6 @@ export function usePlayerActions({
 
   const handleCraftItem = useCallback(
     (recipe: CraftRecipe) => {
-      // 1. Перевірка наявності всіх інгредієнтів
       for (const ing of recipe.ingredients) {
         const owned = inventory.find((i) => i.id === ing.itemId)?.count || 0;
         if (owned < ing.count) {
@@ -513,7 +522,6 @@ export function usePlayerActions({
         }
       }
 
-      // 2. Списання інгредієнтів
       const costMap = new Map<string, number>();
       recipe.ingredients.forEach((ing) => costMap.set(ing.itemId, ing.count));
 
@@ -524,7 +532,6 @@ export function usePlayerActions({
         })
         .filter((item) => item.count > 0);
 
-      // 3. Додавання скрафченого предмета
       const existingIdx = nextInventory.findIndex((i) => i.id === recipe.result.id);
       if (existingIdx >= 0) {
         nextInventory[existingIdx] = {

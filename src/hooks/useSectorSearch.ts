@@ -19,7 +19,7 @@ import type { NotifyFn } from './useNotifications';
 
 interface UseSectorSearchProps {
   coords: Coordinates;
-  campCoords: Coordinates;
+  campCoords: Coordinates | null;
   player: PlayerStats;
   setPlayer: React.Dispatch<React.SetStateAction<PlayerStats>>;
   inventory: InventoryItem[];
@@ -67,7 +67,9 @@ export function useSectorSearch({
       return;
     }
 
-    const distToCamp = calculateHaversineDistanceMeters(coords.lat, coords.lng, campCoords.lat, campCoords.lng);
+    const distToCamp = campCoords
+      ? calculateHaversineDistanceMeters(coords.lat, coords.lng, campCoords.lat, campCoords.lng)
+      : Infinity;
     if (distToCamp < 50) {
       setActiveSearchEvent(null);
       notify('Ви у безпечному таборі. Вийдіть у сусідні сектори для пошуку припасів.', 'info');
@@ -156,7 +158,6 @@ export function useSectorSearch({
   const handleContinueSearch = useCallback(async () => {
     const currentStatus = getSectorSearchStatus(coords.lat, coords.lng, sectorSearches);
 
-    // Якщо спроби закінчились — закриваємо вікно та виводимо пуш "Сектор зачищено"
     if (currentStatus.isDepleted || currentStatus.searchesLeft <= 0) {
       setActiveSearchEvent(null);
       notify(
@@ -166,20 +167,17 @@ export function useSectorSearch({
       return;
     }
 
-    // Якщо гравець втратив свідомість або в дорозі — просто закриваємо вікно
     if (isUnconscious || player.hp <= 0 || expedition) {
       setActiveSearchEvent(null);
       return;
     }
 
-    // Якщо не вистачає ситості на наступну спробу
     if (player.hunger < 4) {
       setActiveSearchEvent(null);
       notify('Занадто низька ситість для наступної спроби (-4% потрібно).', 'danger');
       return;
     }
 
-    // Запускаємо наступну спробу обшуку
     await handleSearch();
   }, [
     coords.lat,
@@ -204,7 +202,6 @@ export function useSectorSearch({
       const nextInventory: InventoryItem[] = [...inventory];
       const isZombified = nextPlayer.conditions.includes('zombified');
 
-      // 1. Перевірка пастки
       if (choice.trapChance > 0 && roll < choice.trapChance) {
         const dmg =
           player.specialization === 'soldier'
@@ -244,9 +241,8 @@ export function useSectorSearch({
         return;
       }
 
-      // 2. Перевірка знаходження луту
       if (Math.random() < choice.lootChance) {
-        const foundItem = getRandomLoot(sectorBiome, sectorName);
+        const foundItem = getRandomLoot(sectorBiome, sectorName, choice.preferredLootIds);
         let chipsFound = 0;
 
         if (foundItem.id === 'microchip') {
@@ -273,7 +269,6 @@ export function useSectorSearch({
           }
         }
 
-        // Часткове лутання схрону іншого гравця
         const foreignDiscoveryChance =
           player.specialization === 'scout' || choice.riskLevel === 'high' ? 0.9 : 0.65;
         const foreignLoot = await tryLootForeignStashAt(coords.lat, coords.lng, foreignDiscoveryChance);
@@ -341,7 +336,6 @@ export function useSectorSearch({
         return;
       }
 
-      // 3. Порожній результат
       setActiveSearchEvent({
         ...activeSearchEvent,
         resolved: {

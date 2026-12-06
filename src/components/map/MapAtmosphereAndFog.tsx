@@ -6,7 +6,7 @@ interface MapAtmosphereAndFogProps {
   environment?: WorldEnvironment;
   containerSize: { width: number; height: number };
   cameraWorld: { x: number; y: number };
-  campScreen: { x: number; y: number };
+  campScreen: { x: number; y: number } | null;
   playerScreen: { x: number; y: number };
   exploredSectors: string[];
   liveRadarRadius: number;
@@ -65,15 +65,17 @@ export const MapAtmosphereAndFog: React.FC<MapAtmosphereAndFogProps> = ({
       }
     });
 
-    const campSx = campScreen.x + FOG_OVERFLOW;
-    const campSy = campScreen.y + FOG_OVERFLOW;
-    const campGrad = ctx.createRadialGradient(campSx, campSy, 15, campSx, campSy, 100);
-    campGrad.addColorStop(0, 'rgba(0,0,0,0.85)');
-    campGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = campGrad;
-    ctx.beginPath();
-    ctx.arc(campSx, campSy, 100, 0, Math.PI * 2);
-    ctx.fill();
+    if (campScreen) {
+      const campSx = campScreen.x + FOG_OVERFLOW;
+      const campSy = campScreen.y + FOG_OVERFLOW;
+      const campGrad = ctx.createRadialGradient(campSx, campSy, 15, campSx, campSy, 100);
+      campGrad.addColorStop(0, 'rgba(0,0,0,0.85)');
+      campGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = campGrad;
+      ctx.beginPath();
+      ctx.arc(campSx, campSy, 100, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     const pSx = playerScreen.x + FOG_OVERFLOW;
     const pSy = playerScreen.y + FOG_OVERFLOW;
@@ -93,8 +95,8 @@ export const MapAtmosphereAndFog: React.FC<MapAtmosphereAndFogProps> = ({
     containerSize.height,
     cameraWorld.x,
     cameraWorld.y,
-    campScreen.x,
-    campScreen.y,
+    campScreen?.x,
+    campScreen?.y,
     playerScreen.x,
     playerScreen.y,
     exploredSectors,

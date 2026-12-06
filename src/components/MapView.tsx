@@ -35,7 +35,7 @@ import { useMapGridAndCamera } from '../hooks/useMapGridAndCamera';
 
 interface MapViewProps {
   coords: Coordinates;
-  campCoords: Coordinates;
+  campCoords: Coordinates | null;
   player: PlayerStats;
   expedition: ExpeditionState | null;
   selectedTarget: TargetSelection | null;
@@ -165,16 +165,23 @@ export const MapView: React.FC<MapViewProps> = ({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={centerOnCamp}
-              title="Перейти камерою до Табору"
-              className="flex items-center gap-1 text-[#9cb8a4] hover:text-emerald-300 bg-[#08100b]/90 hover:bg-[#122216] px-2 py-1 rounded border border-[#203a27] hover:border-emerald-500/80 backdrop-blur-md shadow-md text-[10px] sm:text-xs transition active:scale-95 cursor-pointer"
-            >
-              <Tent className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className="hidden sm:inline">База: {campCoords.lat.toFixed(4)}°</span>
-              <span>({distanceToCampMeters}м)</span>
-            </button>
+            {campCoords ? (
+              <button
+                type="button"
+                onClick={centerOnCamp}
+                title="Перейти камерою до Табору"
+                className="flex items-center gap-1 text-[#9cb8a4] hover:text-emerald-300 bg-[#08100b]/90 hover:bg-[#122216] px-2 py-1 rounded border border-[#203a27] hover:border-emerald-500/80 backdrop-blur-md shadow-md text-[10px] sm:text-xs transition active:scale-95 cursor-pointer"
+              >
+                <Tent className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span className="hidden sm:inline">База: {campCoords.lat.toFixed(4)}°</span>
+                <span>({distanceToCampMeters}м)</span>
+              </button>
+            ) : (
+              <div className="flex items-center gap-1 text-amber-300/90 bg-[#17130b]/90 px-2 py-1 rounded border border-amber-700/60 text-[10px] sm:text-xs">
+                <Tent className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>Табір не розбито</span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -252,7 +259,7 @@ export const MapView: React.FC<MapViewProps> = ({
             </div>
 
             {/* Базовий табір */}
-            {!isAtCamp && (
+            {campCoords && campScreen && !isAtCamp && (
               <div
                 style={{
                   position: 'absolute',

@@ -51,8 +51,8 @@ interface UsePlayerPersistenceProps {
   setInventory: React.Dispatch<React.SetStateAction<InventoryItem[]>>;
   coords: Coordinates;
   setCoords: React.Dispatch<React.SetStateAction<Coordinates>>;
-  campCoords: Coordinates;
-  setCampCoords: React.Dispatch<React.SetStateAction<Coordinates>>;
+  campCoords: Coordinates | null;
+  setCampCoords: React.Dispatch<React.SetStateAction<Coordinates | null>>;
   exploredSectors: string[];
   setExploredSectors: React.Dispatch<React.SetStateAction<string[]>>;
   setExpedition: React.Dispatch<React.SetStateAction<ExpeditionState | null>>;
@@ -85,7 +85,7 @@ export function usePlayerPersistence({
       overridePlayer?: PlayerStats,
       overrideInventory?: InventoryItem[],
       overrideCoords?: Coordinates,
-      overrideCamp?: Coordinates,
+      overrideCamp?: Coordinates | null,
       overrideExplored?: string[]
     ) => {
       if (!userId) return;
@@ -93,7 +93,7 @@ export function usePlayerPersistence({
       const curPlayer = overridePlayer || player;
       const curInv = overrideInventory || inventory;
       const curCoords = overrideCoords || coords;
-      const curCamp = overrideCamp || campCoords;
+      const curCamp = overrideCamp !== undefined ? overrideCamp : campCoords;
       const curExplored = overrideExplored || exploredSectors;
 
       const payload: any = {
@@ -107,8 +107,8 @@ export function usePlayerPersistence({
         microchips: curPlayer.astatCoins,
         lat: curCoords.lat,
         lng: curCoords.lng,
-        camp_lat: curCamp.lat,
-        camp_lng: curCamp.lng,
+        camp_lat: curCamp ? curCamp.lat : null,
+        camp_lng: curCamp ? curCamp.lng : null,
         conditions: curPlayer.conditions,
         inventory: curInv,
         explored_sectors: curExplored,
@@ -156,8 +156,10 @@ export function usePlayerPersistence({
 
           const baseCoords: Coordinates =
             data.lat && data.lng ? { x: 0, y: 0, lat: data.lat, lng: data.lng } : defaultCoords;
-          const baseCamp: Coordinates =
-            data.camp_lat && data.camp_lng ? { x: 0, y: 0, lat: data.camp_lat, lng: data.camp_lng } : defaultCoords;
+          const baseCamp: Coordinates | null =
+            typeof data.camp_lat === 'number' && typeof data.camp_lng === 'number'
+              ? { x: 0, y: 0, lat: data.camp_lat, lng: data.camp_lng }
+              : null;
           let baseExplored: string[] =
             Array.isArray(data.explored_sectors) && data.explored_sectors.length > 0
               ? data.explored_sectors
@@ -168,7 +170,7 @@ export function usePlayerPersistence({
           let finalCoords = baseCoords;
           let finalHp = Math.min(computedMaxHp, data.hp ?? computedMaxHp);
           let finalHunger = data.hunger ?? 100;
-          let finalConditions = data.conditions || ['comfort'];
+          let finalConditions = data.conditions || (baseCamp ? ['comfort'] : []);
 
           const savedExp = loadActiveExpedition();
           if (savedExp && savedExp.endsAt) {
@@ -184,12 +186,9 @@ export function usePlayerPersistence({
                 lat: baseCoords.lat,
                 lng: baseCoords.lng
               };
-              const distFromCamp = calculateHaversineDistanceMeters(
-                destCoords.lat,
-                destCoords.lng,
-                baseCamp.lat,
-                baseCamp.lng
-              );
+              const distFromCamp = baseCamp
+                ? calculateHaversineDistanceMeters(destCoords.lat, destCoords.lng, baseCamp.lat, baseCamp.lng)
+                : Infinity;
               const isAtCamp = distFromCamp < 50;
               const destSector =
                 savedExp.targetSectorData ||
@@ -297,8 +296,10 @@ export function usePlayerPersistence({
           if (data.explored_sectors && Array.isArray(data.explored_sectors)) {
             setExploredSectors(data.explored_sectors);
           }
-          if (data.camp_lat && data.camp_lng) {
+          if (typeof data.camp_lat === 'number' && typeof data.camp_lng === 'number') {
             setCampCoords({ x: 0, y: 0, lat: data.camp_lat, lng: data.camp_lng });
+          } else if (data.camp_lat === null) {
+            setCampCoords(null);
           }
         }
       )

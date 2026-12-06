@@ -51,12 +51,12 @@ export default function App() {
     maxHunger: 100,
     astatCoins: 0,
     searchesLeft: 4,
-    conditions: ['comfort'],
+    conditions: [],
     exploredCount: 0
   });
 
   const [coords, setCoords] = useState<Coordinates>(DEFAULT_COORDS);
-  const [campCoords, setCampCoords] = useState<Coordinates>(DEFAULT_COORDS);
+  const [campCoords, setCampCoords] = useState<Coordinates | null>(null);
   const [selectedTarget, setSelectedTarget] = useState<any>(null);
   const [expedition, setExpedition] = useState<ExpeditionState | null>(null);
   const [inventory, setInventory] = useState<InventoryItem[]>(INITIAL_AWAKENING_INVENTORY);
@@ -371,9 +371,7 @@ export default function App() {
               hp: startHp,
               maxHp: startMaxHp,
               hunger: isWater ? 25 : player.hunger,
-              conditions: data.isZombified
-                ? Array.from(new Set([...player.conditions, 'zombified']))
-                : player.conditions
+              conditions: data.isZombified ? ['zombified'] : []
             };
 
             const initialInv = [...INITIAL_AWAKENING_INVENTORY];
@@ -381,7 +379,7 @@ export default function App() {
 
             setPlayer(updatedPlayer);
             setCoords(data.startCoords);
-            setCampCoords(data.startCoords);
+            setCampCoords(null);
             setInventory(initialInv);
             setExploredSectors(initialExplored);
 
@@ -407,8 +405,8 @@ export default function App() {
                 microchips: 0,
                 lat: data.startCoords.lat,
                 lng: data.startCoords.lng,
-                camp_lat: data.startCoords.lat,
-                camp_lng: data.startCoords.lng,
+                camp_lat: null,
+                camp_lng: null,
                 conditions: updatedPlayer.conditions,
                 inventory: initialInv,
                 explored_sectors: initialExplored,
