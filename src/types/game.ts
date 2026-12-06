@@ -109,7 +109,7 @@ export interface OtherPlayerCamp {
   lng: number;
 }
 
-export type TabType = 'map' | 'inventory' | 'radio' | 'profile' | 'architecture';
+export type TabType = 'map' | 'inventory' | 'quests' | 'radio' | 'profile' | 'architecture';
 
 export type DayPhase = 'dawn' | 'day' | 'dusk' | 'night';
 
@@ -144,3 +144,33 @@ export interface NearbyPlayer {
   lng: number;
   updatedAt: string;
 }
+
+export type QuestCategory = 'tutorial' | 'lore';
+
+export interface QuestReward {
+  microchips?: number;
+  items?: InventoryItem[];
+}
+
+export interface QuestDefinition {
+  id: string;
+  category: QuestCategory;
+  order: number;
+  title: string;
+  subtitle: string;
+  description: string;
+  loreNote?: string;
+  targetValue: number;
+  unitLabel: string;
+  hint: string;
+  reward: QuestReward;
+}
+
+export interface PlayerQuestProgress {
+  progress: number;
+  completed: boolean;
+  claimed: boolean;
+  updatedAt?: string;
+}
+
+export type PlayerQuestsMap = Record<string, PlayerQuestProgress>;

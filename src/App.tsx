@@ -12,6 +12,7 @@ import { usePlayerPersistence, getSurroundingSectorKeys } from './hooks/usePlaye
 import { useSectorSearch } from './hooks/useSectorSearch';
 import { usePlayerActions } from './hooks/usePlayerActions';
 import { TerminalBootScreen } from './components/TerminalBootScreen';
+import { QuestsView } from './components/QuestsView';
 import { INITIAL_AWAKENING_INVENTORY } from './constants/lootDictionary';
 
 import { HeaderHUD } from './components/HeaderHUD';
@@ -26,6 +27,7 @@ import { DesktopTabs, MobileBottomNav } from './components/AppNavigation';
 import { supabase } from './lib/supabase';
 import { useAuthSession } from './hooks/useAuthSession';
 import { useSectorPlayers } from './hooks/useSectorPlayers';
+import { useQuests } from './hooks/useQuests';
 
 const DEFAULT_COORDS: Coordinates = {
   x: 0,
@@ -76,8 +78,6 @@ export default function App() {
     signOut
   } = useAuthSession();
 
-  const { nearbyPlayers } = useSectorPlayers(userId, coords);
-
   const { syncGameState } = usePlayerPersistence({
     userId,
     userEmail,
@@ -97,6 +97,25 @@ export default function App() {
     setHasCompletedOnboarding,
     notify
   });
+
+  const {
+    questsState,
+    unclaimedCompletedCount,
+    trackSearchCompletion,
+    claimQuestReward
+  } = useQuests({
+    userId,
+    player,
+    setPlayer,
+    inventory,
+    setInventory,
+    campCoords,
+    exploredSectors,
+    syncGameState,
+    notify
+  });
+
+  const { nearbyPlayers } = useSectorPlayers(userId, coords);
 
   const {
     ownStashes,
@@ -130,6 +149,7 @@ export default function App() {
     expedition,
     isUnconscious: isUnconsciousState,
     setActiveTab,
+    onSearchCompleted: trackSearchCompletion,
     getForeignCampAt,
     tryLootForeignStashAt,
     syncGameState,
@@ -268,7 +288,13 @@ export default function App() {
 
       {/* Основний робочий простір */}
       <main className="max-w-7xl mx-auto w-full p-3 md:p-5 flex-1 flex flex-col gap-4">
-        <DesktopTabs activeTab={activeTab} setActiveTab={setActiveTab} isUnconscious={isUnconscious} notify={notify} />
+        <DesktopTabs
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          isUnconscious={isUnconscious}
+          notify={notify}
+          unclaimedQuestsCount={unclaimedCompletedCount}
+        />
 
         {activeTab === 'map' && !isUnconscious && (
           <MapView
@@ -309,6 +335,13 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'quests' && (
+          <QuestsView
+            questsState={questsState}
+            onClaimReward={claimQuestReward}
+          />
+        )}
+
         {activeTab === 'radio' && (
           <RadioView
             messages={radioMessages}
@@ -329,7 +362,13 @@ export default function App() {
         )}
       </main>
 
-      <MobileBottomNav activeTab={activeTab} setActiveTab={setActiveTab} isUnconscious={isUnconscious} notify={notify} />
+      <MobileBottomNav
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        isUnconscious={isUnconscious}
+        notify={notify}
+        unclaimedQuestsCount={unclaimedCompletedCount}
+      />
 
       {showAfkModal && expedition && (
         <AfkModal

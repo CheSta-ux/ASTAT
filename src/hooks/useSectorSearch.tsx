@@ -27,6 +27,7 @@ interface UseSectorSearchProps {
   expedition: ExpeditionState | null;
   isUnconscious: boolean;
   setActiveTab: React.Dispatch<React.SetStateAction<TabType>>;
+  onSearchCompleted?: (sectorBiome: string, sectorName: string) => void;
   getForeignCampAt: (lat: number, lng: number) => OtherPlayerCamp | null;
   tryLootForeignStashAt: (lat: number, lng: number, chance?: number) => Promise<ForeignStashLootResult | null>;
   syncGameState: (
@@ -46,6 +47,7 @@ export function useSectorSearch({
   expedition,
   isUnconscious,
   setActiveTab,
+  onSearchCompleted,
   getForeignCampAt,
   tryLootForeignStashAt,
   syncGameState,
@@ -333,6 +335,8 @@ export function useSectorSearch({
         } else if (chipsFound > 0) {
           notify(`📟 Знайдено мікросхем: +${chipsFound} шт.!`, 'success');
         }
+
+        onSearchCompleted?.(sectorBiome, sectorName);
         return;
       }
 
@@ -344,12 +348,14 @@ export function useSectorSearch({
         }
       });
       notify('Обшук не дав результатів.', 'info');
+      onSearchCompleted?.(sectorBiome, sectorName);
     },
     [
       activeSearchEvent,
       player,
       inventory,
       coords,
+      onSearchCompleted,
       tryLootForeignStashAt,
       setPlayer,
       setInventory,
