@@ -105,12 +105,13 @@ export default function App() {
     claimQuestReward
   } = useQuests({
     userId,
+    hasCompletedOnboarding,
+    coords,
     player,
     setPlayer,
     inventory,
     setInventory,
     campCoords,
-    exploredSectors,
     syncGameState,
     notify
   });

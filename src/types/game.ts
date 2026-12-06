@@ -170,6 +170,7 @@ export interface PlayerQuestProgress {
   progress: number;
   completed: boolean;
   claimed: boolean;
+  visitedSectorKeys?: string[];
   updatedAt?: string;
 }
 
