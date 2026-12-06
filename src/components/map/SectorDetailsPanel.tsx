@@ -71,7 +71,7 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
   routeEstimates,
   selectedTargetSearchStatus,
   isAtCamp,
-  hasCampfire,
+  hasCampfire, 
   hasCamp,
   relocateCampCost,
   currentSearchStatus,
