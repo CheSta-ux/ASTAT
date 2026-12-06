@@ -13,7 +13,7 @@ import {
   formatCooldownTimer,
   type SectorSearchRecord
 } from '../utils/sectorCooldownManager';
-import { getRandomLoot } from '../constants/lootDictionary';
+import { getRandomLoot, rollLoreClueDrop } from '../constants/lootDictionary';
 import type { ForeignStashLootResult } from './useStashesAndCamps';
 import type { NotifyFn } from './useNotifications';
 
@@ -27,7 +27,7 @@ interface UseSectorSearchProps {
   expedition: ExpeditionState | null;
   isUnconscious: boolean;
   setActiveTab: React.Dispatch<React.SetStateAction<TabType>>;
-  onSearchCompleted?: (sectorBiome: string, sectorName: string) => void;
+  onSearchCompleted?: () => void;
   getForeignCampAt: (lat: number, lng: number) => OtherPlayerCamp | null;
   tryLootForeignStashAt: (lat: number, lng: number, chance?: number) => Promise<ForeignStashLootResult | null>;
   syncGameState: (
@@ -273,6 +273,20 @@ export function useSectorSearch({
           }
         }
 
+        // Перевірка знаходження фізичної зачіпки (листа, записки, клаптика карти)
+        const ownedIds = new Set(nextInventory.map((i) => i.id));
+        const foundClueItem = rollLoreClueDrop(sectorBiome, sectorName, ownedIds);
+        if (foundClueItem) {
+          nextInventory.push({
+            id: foundClueItem.id,
+            name: foundClueItem.name,
+            type: foundClueItem.type,
+            count: 1,
+            value: foundClueItem.value,
+            desc: foundClueItem.desc
+          });
+        }
+
         const foreignDiscoveryChance =
           player.specialization === 'scout' || choice.riskLevel === 'high' ? 0.9 : 0.65;
         const foreignLoot = await tryLootForeignStashAt(coords.lat, coords.lng, foreignDiscoveryChance);
@@ -318,6 +332,9 @@ export function useSectorSearch({
             outcome: 'loot',
             narrative: choice.successNarrative,
             foundItem: foundItem.id !== 'microchip' ? foundItem : undefined,
+            foundClueItem: foundClueItem
+              ? { name: foundClueItem.name, fullText: foundClueItem.fullText }
+              : undefined,
             chipsFound: chipsFound > 0 ? chipsFound : undefined,
             healedHp: healedHp > 0 ? healedHp : undefined,
             gotRadiation,
@@ -331,7 +348,9 @@ export function useSectorSearch({
           }
         });
 
-        if (foreignLoot) {
+        if (foundClueItem) {
+          notify(`📜 Знайдено зачіпку: «${foundClueItem.name}»!`, 'success');
+        } else if (foreignLoot) {
           notify(`📦 Ви виявили чужий схрон (${foreignLoot.stashOwnerCallsign}) і забрали частину припасів!`, 'warn');
         } else if (foundItem.id !== 'microchip') {
           notify(`🎒 Знайдено: ${foundItem.name} (+${foundItem.count || 1})`, 'success');
@@ -339,7 +358,7 @@ export function useSectorSearch({
           notify(`📟 Знайдено мікросхем: +${chipsFound} шт.!`, 'success');
         }
 
-        onSearchCompleted?.(sectorBiome, sectorName);
+        onSearchCompleted?.();
         return;
       }
 
@@ -353,7 +372,7 @@ export function useSectorSearch({
         }
       });
       notify('Обшук не дав результатів.', 'info');
-      onSearchCompleted?.(sectorBiome, sectorName);
+      onSearchCompleted?.();
     },
     [
       player,

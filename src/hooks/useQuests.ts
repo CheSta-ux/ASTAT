@@ -6,6 +6,7 @@ import type {
   PlayerStats
 } from '../types/game';
 import { GAME_QUESTS } from '../constants/quests';
+import { LORE_CLUE_ITEMS } from '../constants/lootDictionary';
 import { supabase } from '../lib/supabase';
 import type { NotifyFn } from './useNotifications';
 
@@ -78,13 +79,13 @@ export function useQuests({
           .update({ quests: nextMap, updated_at: new Date().toISOString() })
           .eq('id', userId);
       } catch {
-        // Якщо колонки quests ще немає в БД, прогрес збережено локально
+        // Фолбек у localStorage
       }
     },
     [userId]
   );
 
-  // Автоматичне оновлення прогресу навчальних завдань за станом гравця
+  // Автоматичне оновлення прогресу навчальних завдань та підрахунок фізичних зачіпок у рюкзаку
   useEffect(() => {
     setQuestsState((prev) => {
       let changed = false;
@@ -113,6 +114,7 @@ export function useQuests({
         }
       };
 
+      // 1. Навчальні протоколи
       const hasCampfire = inventory.some((i) => i.id === 'campfire' && i.count > 0);
       if (hasCampfire || Boolean(campCoords)) {
         updateProgress('tut_craft_campfire', 1);
@@ -123,6 +125,15 @@ export function useQuests({
       updateProgress('tut_explore_20', exploredSectors.length);
       updateProgress('tut_collect_50_chips', player.astatCoins);
 
+      // 2. Глобальні лор-директиви — рахуємо унікальні знайдені документи-зачіпки в інвентарі
+      const ownedIds = new Set(inventory.filter((i) => i.count > 0).map((i) => i.id));
+      for (const loreQuest of GAME_QUESTS.filter((q) => q.category === 'lore')) {
+        const foundCluesForQuest = LORE_CLUE_ITEMS.filter(
+          (clue) => clue.questId === loreQuest.id && ownedIds.has(clue.id)
+        ).length;
+        updateProgress(loreQuest.id, foundCluesForQuest);
+      }
+
       if (changed) {
         persistQuests(next);
         return next;
@@ -131,107 +142,28 @@ export function useQuests({
     });
   }, [inventory, campCoords, exploredSectors.length, player.astatCoins, persistQuests, notify]);
 
-  // Подія обшуку сектора (оновлює перший обшук та прогрес глобальних лор-зачіпок за біомом)
-  const trackSearchCompletion = useCallback(
-    (sectorBiome: string, sectorName: string) => {
-      const ctx = `${sectorBiome} ${sectorName}`.toLowerCase();
+  // Зарахування першого обшуку місцевості
+  const trackSearchCompletion = useCallback(() => {
+    setQuestsState((prev) => {
+      const def = GAME_QUESTS.find((q) => q.id === 'tut_first_search');
+      if (!def) return prev;
+      const existing = prev['tut_first_search'] || { progress: 0, completed: false, claimed: false };
+      if (existing.completed) return prev;
 
-      setQuestsState((prev) => {
-        const next: PlayerQuestsMap = { ...prev };
-        let changed = false;
-
-        const bump = (questId: string, amount = 1, clueMsg?: string) => {
-          const def = GAME_QUESTS.find((q) => q.id === questId);
-          if (!def) return;
-          const existing = next[questId] || { progress: 0, completed: false, claimed: false };
-          if (existing.completed) return;
-
-          const nextVal = Math.min(def.targetValue, existing.progress + amount);
-          const done = nextVal >= def.targetValue;
-          next[questId] = {
-            ...existing,
-            progress: nextVal,
-            completed: done,
-            updatedAt: new Date().toISOString()
-          };
-          changed = true;
-
-          if (done) {
-            notify(`🏆 Директиву виконано: «${def.title}»! Заберіть нагороду у вкладці Завдань.`, 'success');
-          } else if (clueMsg) {
-            notify(`${clueMsg} (${nextVal}/${def.targetValue})`, 'info');
-          }
-        };
-
-        // 1. Перший обшук
-        bump('tut_first_search', 1);
-
-        // 2. Зачіпка для Лабораторії «Оріон-7» (промзони, руїни, будівлі)
-        if (
-          (ctx.includes('factory') ||
-            ctx.includes('industrial') ||
-            ctx.includes('urban') ||
-            ctx.includes('ruin') ||
-            ctx.includes('build') ||
-            ctx.includes('ангар') ||
-            ctx.includes('підстанц') ||
-            ctx.includes('промзон') ||
-            ctx.includes('будівел') ||
-            ctx.includes('руїн')) &&
-          Math.random() < 0.65
-        ) {
-          bump('lore_find_lab', 1, '🔍 Знайдено архівний фрагмент координат лабораторії «Оріон-7»');
+      const next: PlayerQuestsMap = {
+        ...prev,
+        tut_first_search: {
+          ...existing,
+          progress: 1,
+          completed: true,
+          updatedAt: new Date().toISOString()
         }
-
-        // 3. Зачіпка для Торговця мікросхемами (дороги, колії, перехрестя)
-        if (
-          (ctx.includes('road') ||
-            ctx.includes('highway') ||
-            ctx.includes('дорог') ||
-            ctx.includes('колія') ||
-            ctx.includes('шлях') ||
-            ctx.includes('перехрест')) &&
-          Math.random() < 0.7
-        ) {
-          bump('lore_chip_trader', 1, '📡 Перехоплено кодований маяк торговця мікросхемами');
-        }
-
-        // 4. Зачіпка для Торговця артефактами (височини, кар'єри, берег)
-        if (
-          (ctx.includes('mountain') ||
-            ctx.includes('coast') ||
-            ctx.includes('схил') ||
-            ctx.includes('пагорб') ||
-            ctx.includes('кар\'єр') ||
-            ctx.includes('берег') ||
-            ctx.includes('кряж')) &&
-          Math.random() < 0.7
-        ) {
-          bump('lore_artifact_trader', 1, '🧭 Виявлено таємну мітку скупника аномальних артефактів');
-        }
-
-        // 5. Дослідження природи аномалій (лісові хащі або підвищений фон)
-        if (
-          (ctx.includes('forest') ||
-            ctx.includes('anomaly') ||
-            ctx.includes('ліс') ||
-            ctx.includes('хащ') ||
-            ctx.includes('вибалок') ||
-            ctx.includes('болот')) &&
-          Math.random() < 0.6
-        ) {
-          bump('lore_anomaly_origin', 1, '☢️ Зафіксовано залишкову резонансну хвилю Астату-211');
-        }
-
-        if (changed) {
-          persistQuests(next);
-          return next;
-        }
-        return prev;
-      });
-    },
-    [persistQuests, notify]
-  );
+      };
+      persistQuests(next);
+      notify(`📋 Завдання виконано: «${def.title}»!`, 'success');
+      return next;
+    });
+  }, [persistQuests, notify]);
 
   // Отримання нагороди за виконане завдання
   const claimQuestReward = useCallback(

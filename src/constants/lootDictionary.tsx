@@ -6,6 +6,198 @@ export interface LootDefinition extends InventoryItem {
   category?: string;
 }
 
+export interface LoreClueDefinition extends InventoryItem {
+  questId: string;
+  biomes: string[];
+  dropChance: number;
+  fullText: string;
+}
+
+export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
+  // 1. Об'єкт «Оріон-7» (Лабораторія)
+  {
+    id: 'clue_lab_pass',
+    questId: 'lore_find_lab',
+    name: 'Оплавлена перепустка «Оріон-7»',
+    type: 'quest',
+    count: 1,
+    value: 0,
+    desc: 'Пластикова картка з обгорілим краєм та індексом сектору.',
+    fullText:
+      '«Сектор Б-4, рівень -2. Доступ лише за наявності свинцевого контейнера. У разі перевищення фону Астату-211 блокувати гермозатвор аварійним вентилем.»',
+    biomes: ['factory', 'industrial', 'urban', 'ruin', 'build', 'ангар', 'підстанц', 'промзон', 'будівел', 'руїн'],
+    dropChance: 0.28
+  },
+  {
+    id: 'clue_lab_memo',
+    questId: 'lore_find_lab',
+    name: 'Службова записка лаборанта',
+    type: 'quest',
+    count: 1,
+    value: 0,
+    desc: 'Зіжмаканий аркуш із блокнота технічного персоналу.',
+    fullText:
+      '«Ми не встигли вивезти зразки ізотопу до першого поштовху. Якщо хтось це читає — спуск у шлюз сховано під старою трансформаторною будкою на околиці промзони.»',
+    biomes: ['factory', 'industrial', 'urban', 'ruin', 'build', 'ангар', 'підстанц', 'промзон', 'будівел', 'руїн'],
+    dropChance: 0.28
+  },
+  {
+    id: 'clue_lab_map',
+    questId: 'lore_find_lab',
+    name: 'Обірваний план вентиляційних шахт',
+    type: 'quest',
+    count: 1,
+    value: 0,
+    desc: 'Фрагмент креслення підземних комунікацій зі слідами мастила.',
+    fullText:
+      'На шматку міліметрівки червоним олівцем обведено точку входу в центральний колектор та позначено резервний генератор лабораторії «Оріон-7».',
+    biomes: ['factory', 'industrial', 'urban', 'ruin', 'build', 'ангар', 'підстанц', 'промзон', 'будівел', 'руїн'],
+    dropChance: 0.28
+  },
+
+  // 2. Тіньовий брокер кремнію (Торговець мікросхемами)
+  {
+    id: 'clue_chip_pricelist',
+    questId: 'lore_chip_trader',
+    name: 'Помʼятий прайс-лист «Пайщика»',
+    type: 'quest',
+    count: 1,
+    value: 0,
+    desc: 'Аркуш із розцінками на робочі плати логіки та мідні шини.',
+    fullText:
+      '«Беру цілі кремнієві плати, запобіжники та котушки міді. Гнилий мотлох не нести. Сигнал маяка вмикаю щовечора біля розбитих автошляхів. — Пайщик»',
+    biomes: ['road', 'highway', 'дорог', 'колія', 'шлях', 'перехрест', 'узбіч'],
+    dropChance: 0.3
+  },
+  {
+    id: 'clue_chip_note',
+    questId: 'lore_chip_trader',
+    name: 'Записка курʼєра на обгортці сухпаю',
+    type: 'quest',
+    count: 1,
+    value: 0,
+    desc: 'Коротке повідомлення, залишене під каменем край дороги.',
+    fullText:
+      '«Товар здав, отримав три робочі плати. Пайщик перебрався ближче до старого насипного шляху — каже, там менше радіаційного фону.»',
+    biomes: ['road', 'highway', 'дорог', 'колія', 'шлях', 'перехрест', 'узбіч'],
+    dropChance: 0.3
+  },
+  {
+    id: 'clue_chip_map',
+    questId: 'lore_chip_trader',
+    name: 'Клаптик дорожньої карти з хрестиком',
+    type: 'quest',
+    count: 1,
+    value: 0,
+    desc: 'Вирваний із атласу фрагмент траси з позначкою олівцем.',
+    fullText:
+      'На звороті клаптика карти написано: «Орієнтир — похилений кілометровий стовп і перекинутий фургон. Постукати тричі по борту.»',
+    biomes: ['road', 'highway', 'дорог', 'колія', 'шлях', 'перехрест', 'узбіч'],
+    dropChance: 0.3
+  },
+
+  // 3. Скупник аномальних фракцій (Торговець артефактами)
+  {
+    id: 'clue_art_sketch',
+    questId: 'lore_artifact_trader',
+    name: 'Замальовка кристала на бересті',
+    type: 'quest',
+    count: 1,
+    value: 0,
+    desc: 'Шматок березової кори з вугільним малюнком аномального осколка.',
+    fullText:
+      'Під малюнком кристала виведено: «За такий уламок Старий віддасть цілий ящик антираду. Шукай його стоянку над урвищем старого карʼєру.»',
+    biomes: ['mountain', 'coast', 'схил', 'пагорб', 'кар\'єр', 'берег', 'кряж', 'урвищ'],
+    dropChance: 0.3
+  },
+  {
+    id: 'clue_art_casing',
+    questId: 'lore_artifact_trader',
+    name: 'Записка провідника в гільзі',
+    type: 'quest',
+    count: 1,
+    value: 0,
+    desc: 'Згорнутий трубочкою папірець, захований у латунній гільзі.',
+    fullText:
+      '«Не світи ліхтарем із гребеня височини. Скупник виходить на берег лише тоді, коли бачить дим від сухої берести.»',
+    biomes: ['mountain', 'coast', 'схил', 'пагорб', 'кар\'єр', 'берег', 'кряж', 'урвищ'],
+    dropChance: 0.3
+  },
+  {
+    id: 'clue_art_map',
+    questId: 'lore_artifact_trader',
+    name: 'Фрагмент топокарти височин',
+    type: 'quest',
+    count: 1,
+    value: 0,
+    desc: 'Потертий шматок військової карти з позначками ізоліній.',
+    fullText:
+      'Пунктирна лінія веде вздовж гранітного кряжу до невеликої печери біля води, позначеної написом «Обмін без свідків».',
+    biomes: ['mountain', 'coast', 'схил', 'пагорб', 'кар\'єр', 'берег', 'кряж', 'урвищ'],
+    dropChance: 0.3
+  },
+
+  // 4. Природа викривлень (Аномалії)
+  {
+    id: 'clue_anom_diary',
+    questId: 'lore_anomaly_origin',
+    name: 'Сторінка польового щоденника',
+    type: 'quest',
+    count: 1,
+    value: 0,
+    desc: 'Вологий аркуш із нотатками дослідника зони відчуження.',
+    fullText:
+      '«День 14. Компас у лісовому вибалку крутиться без зупинки. Камінці під ногами на секунду зависають у повітрі — тут під ґрунтом заліг розсіяний ізотоп Астату.»',
+    biomes: ['forest', 'anomaly', 'ліс', 'хащ', 'вибалок', 'болот', 'бір', 'гай'],
+    dropChance: 0.26
+  },
+  {
+    id: 'clue_anom_chart',
+    questId: 'lore_anomaly_origin',
+    name: 'Стрічка самописця спектрографа',
+    type: 'quest',
+    count: 1,
+    value: 0,
+    desc: 'Паперова стрічка з різкими піками гамма- та гравітаційного резонансу.',
+    fullText:
+      'На полях стрічки рукою дописано: «Кожні 7.2 години період напіврозпаду Астату-211 викликає локальний сплеск енергії. Ось чому аномалії пульсують циклічно!»',
+    biomes: ['forest', 'anomaly', 'ліс', 'хащ', 'вибалок', 'болот', 'бір', 'гай'],
+    dropChance: 0.26
+  },
+  {
+    id: 'clue_anom_letter',
+    questId: 'lore_anomaly_origin',
+    name: 'Недописаний лист зниклого сталкера',
+    type: 'quest',
+    count: 1,
+    value: 0,
+    desc: 'Складений учетверо лист у герметичному пакеті.',
+    fullText:
+      '«Якщо не повернуся з хащів — передайте в штаб: аномалії не випадкові. Вони утворюють кільце навколо епіцентру викиду, немов захисний барʼєр...»',
+    biomes: ['forest', 'anomaly', 'ліс', 'хащ', 'вибалок', 'болот', 'бір', 'гай'],
+    dropChance: 0.26
+  }
+];
+
+export const rollLoreClueDrop = (
+  sectorBiome: string,
+  sectorName: string,
+  ownedItemIds: Set<string>
+): LoreClueDefinition | null => {
+  const ctx = `${sectorBiome} ${sectorName}`.toLowerCase();
+
+  const candidates = LORE_CLUE_ITEMS.filter(
+    (clue) => !ownedItemIds.has(clue.id) && clue.biomes.some((b) => ctx.includes(b))
+  );
+
+  if (candidates.length === 0) return null;
+
+  const picked = candidates[Math.floor(Math.random() * candidates.length)];
+  if (Math.random() > picked.dropChance) return null;
+
+  return picked;
+};
+
 // Аварійний пул предметів на випадок відсутності інтернету (охоплює ліс, руїни та поле)
 const EMERGENCY_FALLBACK_LOOT: LootDefinition[] = [
   { id: 'pine_branches', name: 'Сухе соснове гілля', type: 'material', count: 1, value: 0, desc: 'Хмиз для вогнища.', dropWeight: 100, category: 'nature' },
@@ -28,17 +220,18 @@ export const loadLootFromSupabase = async (): Promise<void> => {
     if (error) throw error;
 
     if (data && data.length > 0) {
-      dynamicLootPool = data.map((item: any) => ({
-        id: item.id,
-        name: item.name,
-        type: item.type as any,
-        category: item.category,
-        count: 0,
-        value: item.value,
-        desc: item.description,
-        dropWeight: item.drop_weight
-      }));
-      console.log(`📦 Завантажено ${dynamicLootPool.length} предметів луту з Supabase`);
+      dynamicLootPool = data
+        .filter((item: any) => item.type !== 'quest' && Number(item.drop_weight) > 0)
+        .map((item: any) => ({
+          id: item.id,
+          name: item.name,
+          type: item.type as any,
+          category: item.category,
+          count: 0,
+          value: item.value,
+          desc: item.description,
+          dropWeight: item.drop_weight
+        }));
     }
   } catch (err) {
     console.warn('Supabase недоступний, активовано аварійний лут:', err);
@@ -51,7 +244,7 @@ loadLootFromSupabase();
 const getBiomeMultiplier = (itemId: string, category: string | undefined, biome: string): number => {
   const b = biome.toLowerCase();
 
-  // 1. ДОРОГИ, ПУТІВЦІ ТА УЗБІЧЧЯ (перевіряємо до лісу, щоб "Лісова колія" не потрапляла в чистий ліс)
+  // 1. ДОРОГИ, ПУТІВЦІ ТА УЗБІЧЧЯ
   if (
     b.includes('road') ||
     b.includes('highway') ||
@@ -113,7 +306,7 @@ const getBiomeMultiplier = (itemId: string, category: string | undefined, biome:
     return 1.0;
   }
 
-  // 4. ЛІСОВІ СЕКТОРИ (хвойний масив, бір, гай, посадка, хащі, просіка, вітролом)
+  // 4. ЛІСОВІ СЕКТОРИ
   if (
     b.includes('forest') ||
     b.includes('ліс') ||
@@ -130,7 +323,6 @@ const getBiomeMultiplier = (itemId: string, category: string | undefined, biome:
     if (['moss_sphagnum', 'toxic_mushroom', 'rusty_trap', 'shotgun_shell'].includes(itemId)) return 2.0;
     if (['rag', 'empty_cans', 'broken_glass', 'rusty_nail'].includes(itemId)) return 0.8;
     if (['old_newspaper', 'dirty_water'].includes(itemId)) return 0.3;
-    // Технічні предмети практично неможливі посеред лісу
     if (['scrap', 'bandage'].includes(itemId)) return 0.1;
     if (['energy_bar', 'canned_meat', 'ration', 'tourniquet', 'rad_pills', 'antirad'].includes(itemId)) return 0.04;
     if (['microchip', 'batteries', 'copper_wire', 'duct_tape', 'fuse', 'lead_plate', 'antiseptic'].includes(itemId)) return 0.01;
@@ -219,7 +411,7 @@ export const getRandomLoot = (
         effectiveWeight: Math.max(0, item.dropWeight * mult * preferenceBoost)
       };
     })
-  .filter((entry) => entry.effectiveWeight > 0);
+    .filter((entry) => entry.effectiveWeight > 0);
 
   const activePool = weightedPool.length > 0 ? weightedPool : pool.map((i) => ({ item: i, effectiveWeight: 1 }));
   const totalWeight = activePool.reduce((sum, entry) => sum + entry.effectiveWeight, 0);

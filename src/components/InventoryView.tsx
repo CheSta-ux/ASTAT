@@ -10,10 +10,15 @@ import {
   Hammer,
   CheckCircle2,
   XCircle,
-  Lock
+  Lock,
+  ScrollText,
+  BookOpen,
+  X
 } from 'lucide-react';
 import type { InventoryItem } from '../types/game';
 import { FIELD_CRAFTING_RECIPES, type CraftRecipe } from '../constants/craftingRecipes';
+import { LORE_CLUE_ITEMS } from '../constants/lootDictionary';
+import { GAME_QUESTS } from '../constants/quests';
 
 interface InventoryViewProps {
   inventory: InventoryItem[];
@@ -29,13 +34,20 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   onCraftItem
 }) => {
   const [section, setSection] = useState<'bag' | 'craft'>('bag');
-  const [filter, setFilter] = useState<'all' | 'food' | 'medical' | 'material'>('all');
+  const [filter, setFilter] = useState<'all' | 'food' | 'medical' | 'material' | 'quest'>('all');
+  const [readingDoc, setReadingDoc] = useState<{
+    title: string;
+    questTitle?: string;
+    desc: string;
+    fullText: string;
+  } | null>(null);
 
   const filteredItems = inventory.filter((item) => {
     if (filter === 'all') return true;
     if (filter === 'food') return item.type === 'food';
     if (filter === 'medical') return item.type.startsWith('medical');
     if (filter === 'material') return item.type === 'material' || item.type === 'rare' || item.type === 'junk';
+    if (filter === 'quest') return item.type === 'quest';
     return true;
   });
 
@@ -49,6 +61,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         return { label: 'Антирад', color: 'text-emerald-300 border-emerald-700/70 bg-emerald-950/40' };
       case 'rare':
         return { label: 'Артефакт', color: 'text-purple-300 border-purple-700/70 bg-purple-950/40' };
+      case 'quest':
+        return { label: 'Зачіпка / Документ', color: 'text-cyan-300 border-cyan-600/80 bg-cyan-950/50' };
       default:
         return { label: 'Ресурс', color: 'text-[#8ea894] border-[#2e4735] bg-[#131d16]' };
     }
@@ -59,6 +73,21 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const craftableCount = FIELD_CRAFTING_RECIPES.filter((r) =>
     r.ingredients.every((ing) => getOwnedCount(ing.itemId) >= ing.count)
   ).length;
+
+  const questDocsCount = inventory
+    .filter((i) => i.type === 'quest')
+    .reduce((sum, i) => sum + i.count, 0);
+
+  const handleOpenDocument = (item: InventoryItem) => {
+    const clueDef = LORE_CLUE_ITEMS.find((c) => c.id === item.id);
+    const questDef = clueDef ? GAME_QUESTS.find((q) => q.id === clueDef.questId) : undefined;
+    setReadingDoc({
+      title: item.name,
+      questTitle: questDef?.title,
+      desc: item.desc,
+      fullText: clueDef?.fullText || item.desc
+    });
+  };
 
   return (
     <div className="bg-[#101712] border border-[#233327] rounded-lg p-4 md:p-6 shadow-xl space-y-5 flex-1">
@@ -112,7 +141,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               { id: 'all', label: 'Усі предмети' },
               { id: 'food', label: 'Їжа та Вода' },
               { id: 'medical', label: 'Медицина' },
-              { id: 'material', label: 'Матеріали' }
+              { id: 'material', label: 'Матеріали' },
+              { id: 'quest', label: `Зачіпки (${questDocsCount})` }
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -139,11 +169,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               {filteredItems.map((item) => {
                 const badge = getItemBadge(item.type);
                 const isUsable = item.type === 'food' || item.type.startsWith('medical');
+                const isQuestDoc = item.type === 'quest';
 
                 return (
                   <div
                     key={item.id}
-                    className="bg-[#141d17] border border-[#283b2d] hover:border-[#3d5e46] rounded-lg p-3.5 flex flex-col justify-between transition shadow"
+                    className={`rounded-lg p-3.5 flex flex-col justify-between transition shadow border ${
+                      isQuestDoc
+                        ? 'bg-[#111c1f] border-cyan-700/70 hover:border-cyan-500'
+                        : 'bg-[#141d17] border-[#283b2d] hover:border-[#3d5e46]'
+                    }`}
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2">
@@ -159,7 +194,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       <p className="text-[11px] text-[#839c89] mt-1 leading-relaxed">{item.desc}</p>
                     </div>
 
-                    <div className="mt-4 pt-2.5 border-t border-[#1e2e23] flex items-center justify-between">
+                    <div className="mt-4 pt-2.5 border-t border-[#1e2e23] flex items-center justify-between gap-2">
                       <div className="text-[11px] font-semibold">
                         {item.type === 'food' && (
                           <span className="text-amber-400 flex items-center gap-1">
@@ -176,6 +211,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                             <ShieldAlert className="w-3.5 h-3.5" /> Знімає радіацію
                           </span>
                         )}
+                        {isQuestDoc && (
+                          <span className="text-cyan-300 flex items-center gap-1">
+                            <ScrollText className="w-3.5 h-3.5" /> Сюжетний носій
+                          </span>
+                        )}
                         {(item.type === 'material' || item.type === 'rare' || item.type === 'junk') && (
                           <span className="text-[#698270] flex items-center gap-1">
                             <Sparkles className="w-3.5 h-3.5" /> Для крафту / обміну
@@ -190,6 +230,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                           className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-black font-bold text-xs rounded transition shadow"
                         >
                           Вжити
+                        </button>
+                      )}
+
+                      {isQuestDoc && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDocument(item)}
+                          className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-black font-bold text-xs rounded transition shadow flex items-center gap-1 cursor-pointer"
+                        >
+                          <BookOpen className="w-3.5 h-3.5" />
+                          <span>Прочитати</span>
                         </button>
                       )}
                     </div>
@@ -283,6 +334,53 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Модальне вікно перегляду знайденого документа / зачіпки */}
+      {readingDoc && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 font-mono animate-in fade-in duration-200"
+          onClick={() => setReadingDoc(null)}
+        >
+          <div
+            className="bg-[#0d1619] border-2 border-cyan-600/80 rounded-xl max-w-md w-full p-4 sm:p-5 shadow-2xl space-y-3.5 animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2 border-b border-cyan-900/60 pb-2.5">
+              <div>
+                <div className="text-[10px] uppercase tracking-widest text-cyan-400 font-bold flex items-center gap-1.5">
+                  <ScrollText className="w-3.5 h-3.5" />
+                  <span>АРХІВНА ЗАЧІПКА {readingDoc.questTitle ? `// ${readingDoc.questTitle}` : ''}</span>
+                </div>
+                <h3 className="text-sm sm:text-base font-bold text-slate-100 mt-1">
+                  {readingDoc.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReadingDoc(null)}
+                aria-label="Закрити"
+                className="text-cyan-300/70 hover:text-white p-1 rounded hover:bg-cyan-950 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="text-[11px] text-[#8ba8b0]">{readingDoc.desc}</div>
+
+            <div className="p-3.5 rounded-lg bg-[#081012] border-l-2 border-cyan-400 text-xs text-cyan-100 leading-relaxed italic">
+              {readingDoc.fullText}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setReadingDoc(null)}
+              className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-black font-bold text-xs rounded-lg transition shadow"
+            >
+              Прибрати в рюкзак
+            </button>
           </div>
         </div>
       )}

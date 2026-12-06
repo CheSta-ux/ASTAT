@@ -13,7 +13,8 @@ import {
   Archive,
   Clock,
   Loader2,
-  XCircle
+  XCircle,
+  ScrollText
 } from 'lucide-react';
 import type { InventoryItem, Specialization } from '../types/game';
 import type { SearchEventChoice, SearchEventScenario } from '../constants/searchEvents';
@@ -32,6 +33,10 @@ export interface ActiveSearchEventState {
     outcome: 'loot' | 'trap' | 'empty';
     narrative: string;
     foundItem?: InventoryItem;
+    foundClueItem?: {
+      name: string;
+      fullText: string;
+    };
     chipsFound?: number;
     damageTaken?: number;
     gotBleeding?: boolean;
@@ -293,13 +298,25 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
               </p>
 
               {/* Деталі нагороди або шкоди */}
-              <div className="pt-2 border-t border-white/10 space-y-1.5 text-xs">
+              <div className="pt-2 border-t border-white/10 space-y-2 text-xs">
                 {resolved.foundItem && (
                   <div className="flex items-center gap-2 text-emerald-300 font-bold">
                     <Package className="w-4 h-4 shrink-0" />
                     <span>
                       Отримано: {resolved.foundItem.name} (+{resolved.foundItem.count || 1})
                     </span>
+                  </div>
+                )}
+
+                {resolved.foundClueItem && (
+                  <div className="p-2.5 rounded bg-cyan-950/70 border border-cyan-500/80 text-cyan-100 space-y-1 shadow">
+                    <div className="flex items-center gap-1.5 font-bold text-cyan-300">
+                      <ScrollText className="w-4 h-4 shrink-0 text-cyan-400" />
+                      <span>Знайдено зачіпку: «{resolved.foundClueItem.name}»</span>
+                    </div>
+                    <div className="text-[11px] text-cyan-100/90 italic leading-relaxed pl-5">
+                      {resolved.foundClueItem.fullText}
+                    </div>
                   </div>
                 )}
 
