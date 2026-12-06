@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Footprints, Clock, X, Navigation } from 'lucide-react';
+import { Footprints, Clock, X, Navigation, XCircle } from 'lucide-react';
 import type { Coordinates, ExpeditionState, PlayerStats, WorldEnvironment } from '../types/game';
 import { calculateHaversineDistanceMeters } from '../utils/coordinates';
 import { createSectorData } from '../utils/sectorGenerator';
@@ -10,6 +10,7 @@ interface AfkModalProps {
   coords?: Coordinates;
   player?: PlayerStats;
   environment?: WorldEnvironment;
+  onCancelExpedition?: () => void;
   onClose: () => void;
 }
 
@@ -18,6 +19,7 @@ export const AfkModal: React.FC<AfkModalProps> = ({
   coords,
   player,
   environment,
+  onCancelExpedition,
   onClose
 }) => {
   const details = useMemo(() => {
@@ -150,14 +152,30 @@ export const AfkModal: React.FC<AfkModalProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-full py-2.5 bg-[#1e3825] hover:bg-[#2b5135] text-emerald-200 font-bold rounded-lg border border-[#3b6e47] transition flex items-center justify-center gap-1.5"
-        >
-          <Footprints className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Згорнути (марш триває)</span>
-        </button>
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full py-2.5 bg-[#1e3825] hover:bg-[#2b5135] text-emerald-200 font-bold rounded-lg border border-[#3b6e47] transition flex items-center justify-center gap-1.5"
+          >
+            <Footprints className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Згорнути (марш триває)</span>
+          </button>
+
+          {onCancelExpedition && (
+            <button
+              type="button"
+              onClick={() => {
+                onCancelExpedition();
+                onClose();
+              }}
+              className="w-full py-2 bg-[#1f1212] hover:bg-[#331818] text-red-300 font-semibold rounded-lg border border-red-900/70 transition flex items-center justify-center gap-1.5"
+            >
+              <XCircle className="w-3.5 h-3.5 text-red-400" />
+              <span>Скасувати марш</span>
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

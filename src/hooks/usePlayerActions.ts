@@ -341,8 +341,19 @@ export function usePlayerActions({
         worldEnvironment
       );
 
-      if (player.hunger < estimates.hungerCost && player.hunger < 15) {
-        notify('Критичне виснаження! Поїжте перед марш-кидком.', 'danger');
+      if (estimates.hungerCost > player.maxHunger) {
+        notify(
+          `Маршрут занадто далекий (${estimates.meters}м — потрібно ${estimates.hungerCost}% ситості, максимум ${player.maxHunger}%). Обирайте ближчий сектор!`,
+          'danger'
+        );
+        return;
+      }
+
+      if (player.hunger < estimates.hungerCost) {
+        notify(
+          `Недостатньо ситості для цього маршу! Потрібно ${estimates.hungerCost}%, у вас зараз ${player.hunger}%. Поїжте або оберіть ближчу точку.`,
+          'danger'
+        );
         return;
       }
 
@@ -370,6 +381,13 @@ export function usePlayerActions({
     },
     [isUnconscious, expedition, coords, player, worldEnvironment, setExpedition, notify]
   );
+
+  const handleCancelExpedition = useCallback(() => {
+    if (!expedition) return;
+    setExpedition(null);
+    saveActiveExpedition(null);
+    notify('Марш скасовано. Ви повернулися на вихідну позицію.', 'warn');
+  }, [expedition, setExpedition, notify]);
 
   const handleRest = useCallback(() => {
     const distToCamp = campCoords
@@ -556,6 +574,7 @@ export function usePlayerActions({
     handleSurrender,
     handleClaimOwnStash,
     handleStartExpedition,
+    handleCancelExpedition,
     handleRest,
     handleRelocateCamp,
     handleUseItem,
