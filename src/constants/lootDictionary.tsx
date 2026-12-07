@@ -26,7 +26,7 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     fullText:
       '«Сектор Б-4, рівень -2. Доступ лише за наявності свинцевого контейнера. У разі перевищення фону Астату-211 блокувати гермозатвор аварійним вентилем.»',
     biomes: ['factory', 'industrial', 'urban', 'ruin', 'build', 'ангар', 'підстанц', 'промзон', 'будівел', 'руїн'],
-    dropChance: 0.28
+    dropChance: 0.07
   },
   {
     id: 'clue_lab_memo',
@@ -39,7 +39,7 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     fullText:
       '«Ми не встигли вивезти зразки ізотопу до першого поштовху. Якщо хтось це читає — спуск у шлюз сховано під старою трансформаторною будкою на околиці промзони.»',
     biomes: ['factory', 'industrial', 'urban', 'ruin', 'build', 'ангар', 'підстанц', 'промзон', 'будівел', 'руїн'],
-    dropChance: 0.28
+    dropChance: 0.07
   },
   {
     id: 'clue_lab_map',
@@ -52,7 +52,7 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     fullText:
       'На шматку міліметрівки червоним олівцем обведено точку входу в центральний колектор та позначено резервний генератор лабораторії «Оріон-7».',
     biomes: ['factory', 'industrial', 'urban', 'ruin', 'build', 'ангар', 'підстанц', 'промзон', 'будівел', 'руїн'],
-    dropChance: 0.28
+    dropChance: 0.07
   },
 
   // 2. Тіньовий брокер кремнію (Торговець мікросхемами)
@@ -67,7 +67,7 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     fullText:
       '«Беру цілі кремнієві плати, запобіжники та котушки міді. Гнилий мотлох не нести. Сигнал маяка вмикаю щовечора біля розбитих автошляхів. — Пайщик»',
     biomes: ['road', 'highway', 'дорог', 'колія', 'шлях', 'перехрест', 'узбіч'],
-    dropChance: 0.3
+    dropChance: 0.08
   },
   {
     id: 'clue_chip_note',
@@ -80,7 +80,7 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     fullText:
       '«Товар здав, отримав три робочі плати. Пайщик перебрався ближче до старого насипного шляху — каже, там менше радіаційного фону.»',
     biomes: ['road', 'highway', 'дорог', 'колія', 'шлях', 'перехрест', 'узбіч'],
-    dropChance: 0.3
+    dropChance: 0.08
   },
   {
     id: 'clue_chip_map',
@@ -93,7 +93,7 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     fullText:
       'На звороті клаптика карти написано: «Орієнтир — похилений кілометровий стовп і перекинутий фургон. Постукати тричі по борту.»',
     biomes: ['road', 'highway', 'дорог', 'колія', 'шлях', 'перехрест', 'узбіч'],
-    dropChance: 0.3
+    dropChance: 0.08
   },
 
   // 3. Скупник аномальних фракцій (Торговець артефактами)
@@ -108,7 +108,7 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     fullText:
       'Під малюнком кристала виведено: «За такий уламок Старий віддасть цілий ящик антираду. Шукай його стоянку над урвищем старого карʼєру.»',
     biomes: ['mountain', 'coast', 'схил', 'пагорб', 'кар\'єр', 'берег', 'кряж', 'урвищ'],
-    dropChance: 0.3
+    dropChance: 0.08
   },
   {
     id: 'clue_art_casing',
@@ -121,7 +121,7 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     fullText:
       '«Не світи ліхтарем із гребеня височини. Скупник виходить на берег лише тоді, коли бачить дим від сухої берести.»',
     biomes: ['mountain', 'coast', 'схил', 'пагорб', 'кар\'єр', 'берег', 'кряж', 'урвищ'],
-    dropChance: 0.3
+    dropChance: 0.08
   },
   {
     id: 'clue_art_map',
@@ -134,7 +134,7 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     fullText:
       'Пунктирна лінія веде вздовж гранітного кряжу до невеликої печери біля води, позначеної написом «Обмін без свідків».',
     biomes: ['mountain', 'coast', 'схил', 'пагорб', 'кар\'єр', 'берег', 'кряж', 'урвищ'],
-    dropChance: 0.3
+    dropChance: 0.08
   },
 
   // 4. Природа викривлень (Аномалії)
@@ -149,7 +149,7 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     fullText:
       '«День 14. Компас у лісовому вибалку крутиться без зупинки. Камінці під ногами на секунду зависають у повітрі — тут під ґрунтом заліг розсіяний ізотоп Астату.»',
     biomes: ['forest', 'anomaly', 'ліс', 'хащ', 'вибалок', 'болот', 'бір', 'гай'],
-    dropChance: 0.26
+    dropChance: 0.06
   },
   {
     id: 'clue_anom_chart',
@@ -162,7 +162,7 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     fullText:
       'На полях стрічки рукою дописано: «Кожні 7.2 години період напіврозпаду Астату-211 викликає локальний сплеск енергії. Ось чому аномалії пульсують циклічно!»',
     biomes: ['forest', 'anomaly', 'ліс', 'хащ', 'вибалок', 'болот', 'бір', 'гай'],
-    dropChance: 0.26
+    dropChance: 0.06
   },
   {
     id: 'clue_anom_letter',
@@ -175,7 +175,7 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     fullText:
       '«Якщо не повернуся з хащів — передайте в штаб: аномалії не випадкові. Вони утворюють кільце навколо епіцентру викиду, немов захисний барʼєр...»',
     biomes: ['forest', 'anomaly', 'ліс', 'хащ', 'вибалок', 'болот', 'бір', 'гай'],
-    dropChance: 0.26
+    dropChance: 0.06
   }
 ];
 

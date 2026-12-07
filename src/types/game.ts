@@ -153,6 +153,7 @@ export interface QuestReward {
 }
 
 export interface QuestDefinition {
+  imageUrl?: string;
   id: string;
   category: QuestCategory;
   order: number;
@@ -175,3 +176,19 @@ export interface PlayerQuestProgress {
 }
 
 export type PlayerQuestsMap = Record<string, PlayerQuestProgress>;
+
+export interface RevealedLoreTarget {
+  targetName: string;
+  lat: number;
+  lng: number;
+  secretNote?: string;
+}
+
+export interface PlayerQuestProgress {
+  progress: number;
+  completed: boolean;
+  claimed: boolean;
+  visitedSectorKeys?: string[];
+  revealedTarget?: RevealedLoreTarget;
+  updatedAt?: string;
+}

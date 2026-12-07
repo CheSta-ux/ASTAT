@@ -9,6 +9,7 @@ import { GAME_QUESTS } from '../constants/quests';
 import { LORE_CLUE_ITEMS } from '../constants/lootDictionary';
 import { calculateHaversineDistanceMeters } from '../utils/coordinates';
 import { supabase } from '../lib/supabase';
+import { RevealedLoreTarget } from '../types/game';
 import type { NotifyFn } from './useNotifications';
 
 const LOCAL_QUESTS_KEY = 'astat_player_quests_v1';
@@ -268,11 +269,34 @@ export function useQuests({
         astatCoins: player.astatCoins + rewardChips
       };
 
+      // Спочатку синхронізуємо інвентар у Supabase, щоб серверна функція бачила 3 зачіпки
+      await syncGameState(nextPlayer, nextInventory);
+
+      let revealedTarget: RevealedLoreTarget | undefined = undefined;
+      if (def.category === 'lore') {
+        try {
+          const { data: targetData, error: rpcError } = await supabase.rpc('claim_lore_target', {
+            p_quest_id: questId
+          });
+          if (!rpcError && targetData && typeof targetData.lat === 'number') {
+            revealedTarget = {
+              targetName: targetData.targetName,
+              lat: Number(targetData.lat),
+              lng: Number(targetData.lng),
+              secretNote: targetData.secretNote
+            };
+          }
+        } catch (err) {
+          console.warn('Не вдалося розшифрувати координати цілі:', err);
+        }
+      }
+
       const nextQuests: PlayerQuestsMap = {
         ...questsState,
         [questId]: {
           ...state,
           claimed: true,
+          revealedTarget,
           updatedAt: new Date().toISOString()
         }
       };
@@ -280,16 +304,19 @@ export function useQuests({
       setPlayer(nextPlayer);
       setInventory(nextInventory);
       setQuestsState(nextQuests);
+      await persistQuests(nextQuests);
 
-      await Promise.all([
-        syncGameState(nextPlayer, nextInventory),
-        persistQuests(nextQuests)
-      ]);
-
-      notify(
-        `🎁 Нагороду за «${def.title}» отримано${rewardChips > 0 ? ` (+${rewardChips} мікросхем)` : ''}!`,
-        'success'
-      );
+      if (revealedTarget) {
+        notify(
+          `🧭 Координати розшифровано: ${revealedTarget.targetName} [${revealedTarget.lat.toFixed(4)}°, ${revealedTarget.lng.toFixed(4)}°]!`,
+          'success'
+        );
+      } else {
+        notify(
+          `🎁 Нагороду за «${def.title}» отримано${rewardChips > 0 ? ` (+${rewardChips} мікросхем)` : ''}!`,
+          'success'
+        );
+      }
     },
     [questsState, inventory, player, setPlayer, setInventory, syncGameState, persistQuests, notify]
   );

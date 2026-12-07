@@ -342,6 +342,23 @@ export default function App() {
           <QuestsView
             questsState={questsState}
             onClaimReward={claimQuestReward}
+            onLocateTarget={(target) => {
+              setSelectedTarget({
+                lat: target.lat,
+                lng: target.lng,
+                dist: 0,
+                isFog: false,
+                data: {
+                  id: 'lore_target',
+                  name: target.targetName,
+                  icon: 'anomaly',
+                  radHazard: 0.25,
+                  desc: target.secretNote || 'Розсекречена точка за архівними даними.'
+                }
+              });
+              setActiveTab('map');
+              notify(`📍 Точку «${target.targetName}» позначено на тактичній карті.`, 'success');
+            }}
           />
         )}
 
