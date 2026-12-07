@@ -232,7 +232,7 @@ export const MapView: React.FC<MapViewProps> = ({
           {/* 2.5 Жива лінія маршруту від точки А до точки Б під час маршу */}
           {expedition && transitRouteScreens && (
             <svg
-              className="absolute inset-0 w-full h-full pointer-events-none z-[18]"
+              className="absolute inset-0 w-full h-full pointer-events-none z-[24]"
               viewBox={`0 0 ${containerSize.width} ${containerSize.height}`}
             >
               {/* Залишок шляху (пунктир від поточної позиції до цілі Б) */}
@@ -262,9 +262,34 @@ export const MapView: React.FC<MapViewProps> = ({
               <circle
                 cx={transitRouteScreens.start.x}
                 cy={transitRouteScreens.start.y}
-                r="5"
+                r="4.5"
                 fill="#06120a"
                 stroke="#34d399"
+                strokeWidth="2"
+              />
+              {/* Точка призначення Б */}
+              <circle
+                cx={transitRouteScreens.dest.x}
+                cy={transitRouteScreens.dest.y}
+                r="4.5"
+                fill="#06120a"
+                stroke="#f59e0b"
+                strokeWidth="2"
+              />
+              {/* Рухомий маячок гравця рівно на стику ліній */}
+              <circle
+                cx={transitRouteScreens.current.x}
+                cy={transitRouteScreens.current.y}
+                r="10"
+                fill="#f59e0b"
+                opacity="0.22"
+              />
+              <circle
+                cx={transitRouteScreens.current.x}
+                cy={transitRouteScreens.current.y}
+                r="5.5"
+                fill="#fbbf24"
+                stroke="#06120a"
                 strokeWidth="2"
               />
             </svg>
@@ -277,24 +302,18 @@ export const MapView: React.FC<MapViewProps> = ({
               style={{
                 position: 'absolute',
                 left: playerScreen.x,
-                top: playerScreen.y,
+                top: expedition ? playerScreen.y + 15 : playerScreen.y,
                 transform: 'translate(-50%, -50%)',
                 zIndex: 35
               }}
               className="pointer-events-none flex flex-col items-center justify-center"
             >
               {expedition ? (
-                <>
-                  <div className="relative flex items-center justify-center">
-                    <span className="absolute w-6 h-6 rounded-full bg-amber-400/25 animate-ping" />
-                    <span className="relative z-10 w-3.5 h-3.5 rounded-full bg-amber-400 border-2 border-[#08150d] shadow-[0_0_10px_rgba(245,158,11,0.95)]" />
-                  </div>
-                  {transitProgress && (
-                    <span className="text-[8.5px] font-mono font-bold text-amber-200 bg-[#0d120e]/90 px-1 py-0.2 rounded border border-amber-500/70 mt-1 leading-none shadow whitespace-nowrap">
-                      {transitProgress.percent}%
-                    </span>
-                  )}
-                </>
+                transitProgress && (
+                  <span className="text-[8.5px] font-mono font-bold text-amber-200 bg-[#0d120e]/90 px-1.5 py-0.5 rounded border border-amber-500/70 leading-none shadow whitespace-nowrap">
+                    {transitProgress.percent}%
+                  </span>
+                )
               ) : (
                 <>
                   <div className="relative flex items-center justify-center">
@@ -526,7 +545,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   </div>
 
                   <span
-                    className={`text-[8px] font-mono font-bold mt-0.5 leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,1)] ${
+                    className={`absolute top-full mt-0.5 text-[8px] font-mono font-bold leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,1)] whitespace-nowrap ${
                       isTargetOfMarch
                         ? 'text-amber-300'
                         : isSelected
