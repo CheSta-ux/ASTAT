@@ -165,6 +165,7 @@ export default function App() {
     handleSurrender,
     handleClaimOwnStash,
     handleStartExpedition,
+    handleCancelExpedition,
     handleRest,
     handleRelocateCamp,
     handleUseItem,
@@ -378,6 +379,7 @@ export default function App() {
           coords={coords}
           player={player}
           environment={worldEnvironment}
+          onCancelExpedition={handleCancelExpedition}
           onClose={() => setShowAfkModal(false)}
         />
       )}

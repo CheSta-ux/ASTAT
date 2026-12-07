@@ -52,6 +52,7 @@ interface MobileQuickActionsProps {
   isSelectedCurrent: boolean;
   routeEstimates: RouteEstimatesInfo | null;
   selectedTargetSearchStatus: SearchStatusInfo | null;
+  playerHunger?: number;
   isAtCamp: boolean;
   hasCampfire: boolean;
   hasCamp: boolean;
@@ -73,6 +74,7 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
   isSelectedCurrent,
   routeEstimates,
   selectedTargetSearchStatus,
+  playerHunger = 100,
   isAtCamp,
   hasCampfire,
   hasCamp,
@@ -87,6 +89,8 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
   onRelocateCamp,
   onClaimOwnStash
 }) => {
+  const notEnoughHunger = Boolean(routeEstimates && playerHunger < routeEstimates.hungerCost);
+
   return (
     <div className="lg:hidden mt-2 z-30">
       {!expedition && selectedTarget && !isSelectedCurrent && routeEstimates && (
@@ -100,7 +104,7 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
             </div>
             <div className="text-[10px] text-[#718d78] font-mono mt-0.5">
               Час: <b className="text-emerald-300">{formatTravelDuration(routeEstimates.seconds)}</b> • Ситість:{' '}
-              <b className="text-amber-400">-{routeEstimates.hungerCost}%</b>
+              <b className={notEnoughHunger ? 'text-red-400' : 'text-amber-400'}>-{routeEstimates.hungerCost}%</b>
             </div>
           </div>
 
@@ -111,6 +115,10 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
           ) : selectedTargetSearchStatus?.isDepleted ? (
             <span className="text-[10px] text-rose-400 font-bold px-2 py-1 bg-rose-950 border border-rose-800 rounded">
               Зачищено 🔒
+            </span>
+          ) : notEnoughHunger ? (
+            <span className="text-[10px] text-red-300 font-bold px-2.5 py-1.5 bg-red-950/90 border border-red-600 rounded shrink-0">
+              Мало ситості
             </span>
           ) : (
             <button
@@ -223,6 +231,7 @@ interface SectorDetailsSidebarProps {
   transitProgress: TransitProgressInfo | null;
   expeditionTargetCoords: { lat: number; lng: number } | null;
   effectiveSpeedKmh: string;
+  playerHunger?: number;
   isAtCamp: boolean;
   hasCampfire: boolean;
   hasCamp: boolean;
@@ -249,6 +258,7 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
   transitProgress,
   expeditionTargetCoords,
   effectiveSpeedKmh,
+  playerHunger = 100,
   isAtCamp,
   hasCampfire,
   hasCamp,
@@ -269,6 +279,8 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
   onClaimOwnStash,
   onOpenAfkModal
 }) => {
+  const notEnoughHunger = Boolean(routeEstimates && playerHunger < routeEstimates.hungerCost);
+
   return (
     <div className="bg-[#101712] border border-[#233327] rounded-lg p-3.5 sm:p-4 flex flex-col justify-between shadow-xl">
       {expedition && transitProgress && expeditionTargetCoords ? (
@@ -512,7 +524,13 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
                 Дистанція: <b className="text-slate-200">{routeEstimates.meters} м</b>
               </div>
               <div>
-                Витрата ситості: ~<b className="text-amber-400">-{routeEstimates.hungerCost}%</b>
+                Витрата ситості:{' '}
+                <b className={notEnoughHunger ? 'text-red-400' : 'text-amber-400'}>
+                  ~-{routeEstimates.hungerCost}%
+                </b>{' '}
+                {notEnoughHunger && (
+                  <span className="text-[10px] text-red-400">(у вас {playerHunger}%)</span>
+                )}
               </div>
               <div>
                 Час маршу: ~
@@ -537,6 +555,13 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
                 <AlertCircle className="w-4 h-4 shrink-0 text-cyan-400" />
                 <span>
                   <b>Перехід заблоковано!</b> Для руху відкритою водою потрібен плавзасіб.
+                </span>
+              </div>
+            ) : notEnoughHunger ? (
+              <div className="mt-2.5 p-2 bg-red-950/75 border border-red-600 rounded text-red-200 text-[11px] flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                <span>
+                  <b>Недостатньо ситості!</b> Потрібно {routeEstimates.hungerCost}%, поїжте або оберіть ближчий сектор.
                 </span>
               </div>
             ) : (
