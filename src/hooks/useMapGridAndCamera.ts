@@ -57,16 +57,16 @@ export function useMapGridAndCamera({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const prevCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
-  const cancelArrivalAnimRef = useRef<(() => void) | null>(null);
   const [arrivalPulse, setArrivalPulse] = useState(false);
 
+  // Компенсуємо зсув coords після завершення маршу, щоб карта не смикалася
   useEffect(() => {
     const prev = prevCoordsRef.current;
     prevCoordsRef.current = { lat: coords.lat, lng: coords.lng };
     if (!prev) return;
 
     const movedMeters = calculateHaversineDistanceMeters(prev.lat, prev.lng, coords.lat, coords.lng);
-    if (movedMeters < 20) return;
+    if (movedMeters < 10) return;
 
     if (movedMeters > 5000) {
       setPanPx({ x: 0, y: 0 });
@@ -77,43 +77,14 @@ export function useMapGridAndCamera({
     const nextWorld = latLngToWorldPixel(coords.lat, coords.lng, zoom);
     const curPan = panPxRef.current;
 
-    const startPanX = curPan.x + (nextWorld.x - prevWorld.x);
-    const startPanY = curPan.y + (nextWorld.y - prevWorld.y);
-
-    setPanPx({ x: Math.round(startPanX), y: Math.round(startPanY) });
+    setPanPx({
+      x: Math.round(curPan.x + (nextWorld.x - prevWorld.x)),
+      y: Math.round(curPan.y + (nextWorld.y - prevWorld.y))
+    });
     setArrivalPulse(true);
 
-    const durationMs = 420;
-    const startTime = performance.now();
-    let rafId = 0;
-    let cancelled = false;
-
-    const animateCamera = (now: number) => {
-      if (cancelled) return;
-      const t = Math.min(1, (now - startTime) / durationMs);
-      const easeOut = 1 - Math.pow(1 - t, 3);
-      setPanPx({
-        x: Math.round(startPanX * (1 - easeOut)),
-        y: Math.round(startPanY * (1 - easeOut))
-      });
-      if (t < 1) {
-        rafId = requestAnimationFrame(animateCamera);
-      }
-    };
-
-    rafId = requestAnimationFrame(animateCamera);
-    const pulseTimer = setTimeout(() => setArrivalPulse(false), 1400);
-
-    const cancel = () => {
-      cancelled = true;
-      cancelAnimationFrame(rafId);
-    };
-    cancelArrivalAnimRef.current = cancel;
-
-    return () => {
-      cancel();
-      clearTimeout(pulseTimer);
-    };
+    const pulseTimer = setTimeout(() => setArrivalPulse(false), 1200);
+    return () => clearTimeout(pulseTimer);
   }, [coords.lat, coords.lng, zoom]);
 
   const [containerSize, setContainerSize] = useState({ width: 700, height: 600 });
@@ -122,13 +93,37 @@ export function useMapGridAndCamera({
   const startPanRef = useRef({ x: 0, y: 0 });
   const hasMovedRef = useRef(false);
 
-  // Частіший тик (200 мс) під час маршу для плавного руху маркера на карті
+  // Секундний тик для кулдаунів секторів
   const [currentTime, setCurrentTime] = useState(Date.now());
   useEffect(() => {
-    const stepMs = expedition ? 200 : 1000;
-    const timer = setInterval(() => setCurrentTime(Date.now()), stepMs);
+    const timer = setInterval(() => setCurrentTime(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [Boolean(expedition)]);
+  }, []);
+
+  // Окремий плавний прогрес (0..1) лише для руху маркера по лінії маршруту без перерахунку всієї карти
+  const [smoothTransitRatio, setSmoothTransitRatio] = useState(0);
+  useEffect(() => {
+    if (!expedition) {
+      setSmoothTransitRatio(0);
+      return;
+    }
+
+    let rafId = 0;
+    const totalMs = Math.max(1000, (expedition.totalDuration || 1) * 1000);
+    const endsAt = expedition.endsAt || Date.now() + expedition.remaining * 1000;
+
+    const tick = () => {
+      const remainingMs = Math.max(0, endsAt - Date.now());
+      const ratio = Math.min(1, Math.max(0, 1 - remainingMs / totalMs));
+      setSmoothTransitRatio(ratio);
+      if (remainingMs > 0) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [expedition?.endsAt, expedition?.totalDuration]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -156,49 +151,26 @@ export function useMapGridAndCamera({
     );
   }, [expedition]);
 
-  // Плавна частка пройденого шляху (0..1) для анімації маркера між точкою А та точкою Б
-  const smoothTransitRatio = useMemo(() => {
-    if (!expedition) return 0;
-    const totalMs = Math.max(1000, (expedition.totalDuration || 1) * 1000);
-    if (expedition.endsAt) {
-      const remainingMs = Math.max(0, expedition.endsAt - currentTime);
-      return Math.min(1, Math.max(0, 1 - remainingMs / totalMs));
-    }
-    const duration = expedition.totalDuration || 1;
-    return Math.min(1, Math.max(0, (duration - expedition.remaining) / duration));
-  }, [expedition, currentTime]);
-
-  // Поточні інтерпольовані координати гравця (якщо в дорозі — рухаються від coords до expeditionTargetCoords)
-  const livePlayerCoords = useMemo(() => {
-    if (!expedition || !expeditionTargetCoords) {
-      return { lat: coords.lat, lng: coords.lng };
-    }
-    return {
-      lat: coords.lat + (expeditionTargetCoords.lat - coords.lat) * smoothTransitRatio,
-      lng: coords.lng + (expeditionTargetCoords.lng - coords.lng) * smoothTransitRatio
-    };
-  }, [expedition, expeditionTargetCoords, coords.lat, coords.lng, smoothTransitRatio]);
-
+  // Стабільна позиція старту/поточного сектора (камера тримається за неї, тому мапа не смикається!)
   const startWorld = useMemo(() => latLngToWorldPixel(coords.lat, coords.lng, zoom), [coords.lat, coords.lng, zoom]);
-  const playerWorld = useMemo(
-    () => latLngToWorldPixel(livePlayerCoords.lat, livePlayerCoords.lng, zoom),
-    [livePlayerCoords.lat, livePlayerCoords.lng, zoom]
-  );
+
   const destWorld = useMemo(
     () => (expeditionTargetCoords ? latLngToWorldPixel(expeditionTargetCoords.lat, expeditionTargetCoords.lng, zoom) : null),
     [expeditionTargetCoords?.lat, expeditionTargetCoords?.lng, zoom]
   );
+
   const campWorld = useMemo(
     () => (campCoords ? latLngToWorldPixel(campCoords.lat, campCoords.lng, zoom) : null),
     [campCoords?.lat, campCoords?.lng, zoom]
   );
 
+  // Камера не зміщується автоматично під час руху маркера
   const cameraWorld = useMemo(
     () => ({
-      x: playerWorld.x - panPx.x,
-      y: playerWorld.y - panPx.y
+      x: startWorld.x - panPx.x,
+      y: startWorld.y - panPx.y
     }),
-    [playerWorld.x, playerWorld.y, panPx.x, panPx.y]
+    [startWorld.x, startWorld.y, panPx.x, panPx.y]
   );
 
   const cameraLatLng = useMemo(
@@ -206,13 +178,35 @@ export function useMapGridAndCamera({
     [cameraWorld.x, cameraWorld.y, zoom]
   );
 
-  const playerScreen = useMemo(
-    () => ({
-      x: playerWorld.x - cameraWorld.x + containerSize.width / 2,
-      y: playerWorld.y - cameraWorld.y + containerSize.height / 2
-    }),
-    [playerWorld.x, playerWorld.y, cameraWorld.x, cameraWorld.y, containerSize.width, containerSize.height]
-  );
+  // Координати маркера гравця на екрані (під час руху плавно ковзають між startWorld та destWorld)
+  const playerScreen = useMemo(() => {
+    const halfW = containerSize.width / 2;
+    const halfH = containerSize.height / 2;
+
+    if (expedition && destWorld) {
+      const interpX = startWorld.x + (destWorld.x - startWorld.x) * smoothTransitRatio;
+      const interpY = startWorld.y + (destWorld.y - startWorld.y) * smoothTransitRatio;
+      return {
+        x: interpX - cameraWorld.x + halfW,
+        y: interpY - cameraWorld.y + halfH
+      };
+    }
+
+    return {
+      x: startWorld.x - cameraWorld.x + halfW,
+      y: startWorld.y - cameraWorld.y + halfH
+    };
+  }, [
+    expedition,
+    destWorld,
+    startWorld.x,
+    startWorld.y,
+    smoothTransitRatio,
+    cameraWorld.x,
+    cameraWorld.y,
+    containerSize.width,
+    containerSize.height
+  ]);
 
   // Екранні координати точки старту (А) та точки призначення (Б) під час руху
   const transitRouteScreens = useMemo(() => {
@@ -224,10 +218,7 @@ export function useMapGridAndCamera({
         x: startWorld.x - cameraWorld.x + halfW,
         y: startWorld.y - cameraWorld.y + halfH
       },
-      current: {
-        x: playerWorld.x - cameraWorld.x + halfW,
-        y: playerWorld.y - cameraWorld.y + halfH
-      },
+      current: playerScreen,
       dest: {
         x: destWorld.x - cameraWorld.x + halfW,
         y: destWorld.y - cameraWorld.y + halfH
@@ -238,8 +229,7 @@ export function useMapGridAndCamera({
     destWorld,
     startWorld.x,
     startWorld.y,
-    playerWorld.x,
-    playerWorld.y,
+    playerScreen,
     cameraWorld.x,
     cameraWorld.y,
     containerSize.width,
@@ -260,23 +250,16 @@ export function useMapGridAndCamera({
   const distanceToCampMeters = useMemo(
     () =>
       campCoords
-        ? Math.round(
-            calculateHaversineDistanceMeters(
-              livePlayerCoords.lat,
-              livePlayerCoords.lng,
-              campCoords.lat,
-              campCoords.lng
-            )
-          )
+        ? Math.round(calculateHaversineDistanceMeters(coords.lat, coords.lng, campCoords.lat, campCoords.lng))
         : null,
-    [livePlayerCoords.lat, livePlayerCoords.lng, campCoords]
+    [coords.lat, coords.lng, campCoords]
   );
 
   const isAtCamp = !expedition && distanceToCampMeters !== null && distanceToCampMeters < 50;
   const liveRadarRadius = environment?.radarRadiusMeters ?? 165;
 
   const effectiveSpeedKmh = useMemo(() => {
-    let speed = 9.0; // Синхронізовано з 2.5 м/с
+    let speed = 9.0;
     if (player.specialization === 'scout') speed *= 1.25;
     if (player.conditions.includes('bleeding')) speed *= 0.5;
     if (environment?.speedMultiplier) speed *= environment.speedMultiplier;
@@ -404,7 +387,7 @@ export function useMapGridAndCamera({
         terrainCacheRef.current[s.key] = cached;
         return false;
       }
-      const dist = calculateHaversineDistanceMeters(livePlayerCoords.lat, livePlayerCoords.lng, s.lat, s.lng);
+      const dist = calculateHaversineDistanceMeters(coords.lat, coords.lng, s.lat, s.lng);
       return dist <= 350 || exploredSet.has(s.key);
     });
 
@@ -425,16 +408,11 @@ export function useMapGridAndCamera({
       isMounted = false;
       clearTimeout(timer);
     };
-  }, [sectorList, radarMap, livePlayerCoords.lat, livePlayerCoords.lng, exploredSet]);
+  }, [sectorList, radarMap, coords.lat, coords.lng, exploredSet]);
 
   const visibleSectors = useMemo(() => {
     return sectorList.map((sec) => {
-      const distFromPlayer = calculateHaversineDistanceMeters(
-        livePlayerCoords.lat,
-        livePlayerCoords.lng,
-        sec.lat,
-        sec.lng
-      );
+      const distFromPlayer = calculateHaversineDistanceMeters(coords.lat, coords.lng, sec.lat, sec.lng);
       const distFromCamp = campCoords
         ? calculateHaversineDistanceMeters(sec.lat, sec.lng, campCoords.lat, campCoords.lng)
         : Infinity;
@@ -488,8 +466,8 @@ export function useMapGridAndCamera({
     });
   }, [
     sectorList,
-    livePlayerCoords.lat,
-    livePlayerCoords.lng,
+    coords.lat,
+    coords.lng,
     expedition,
     campCoords,
     exploredSet,
@@ -577,7 +555,6 @@ export function useMapGridAndCamera({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    cancelArrivalAnimRef.current?.();
     isDraggingRef.current = true;
     hasMovedRef.current = false;
     startPosRef.current = { x: e.clientX, y: e.clientY };
@@ -723,8 +700,8 @@ export function useMapGridAndCamera({
     centerOnCamp: () => {
       if (!campWorld) return;
       setPanPx({
-        x: playerWorld.x - campWorld.x,
-        y: playerWorld.y - campWorld.y
+        x: startWorld.x - campWorld.x,
+        y: startWorld.y - campWorld.y
       });
     },
     handlePointerDown,

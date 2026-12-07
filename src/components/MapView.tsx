@@ -283,46 +283,42 @@ export const MapView: React.FC<MapViewProps> = ({
               }}
               className="pointer-events-none flex flex-col items-center justify-center"
             >
-              <div className="relative flex items-center justify-center">
-                {arrivalPulse && (
-                  <div className="absolute w-16 h-16 rounded-full border-2 border-emerald-300 bg-emerald-400/25 animate-ping" />
-                )}
-                <div
-                  className={`absolute w-12 h-12 rounded-full border ${
-                    expedition
-                      ? 'border-amber-400 bg-amber-500/25 shadow-[0_0_22px_rgba(245,158,11,0.8)]'
-                      : 'border-emerald-400 bg-emerald-500/20 shadow-[0_0_20px_rgba(16,185,129,0.7)]'
-                  } animate-pulse`}
-                />
-                <div
-                  className={`relative z-10 p-2 rounded-full bg-[#08150d] border shadow-lg transition-transform duration-300 ${
-                    expedition
-                      ? 'border-amber-400 shadow-[0_0_14px_rgba(245,158,11,0.95)]'
-                      : 'border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.9)]'
-                  } ${arrivalPulse ? 'scale-110' : 'scale-100'}`}
-                >
-                  {expedition ? (
-                    <Footprints className="w-5 h-5 text-amber-300 animate-bounce" />
-                  ) : isAtCamp ? (
-                    <Tent className="w-5 h-5 text-emerald-300" />
-                  ) : (
-                    <Crosshair className="w-5 h-5 text-emerald-300 animate-spin-slow" />
+              {expedition ? (
+                <>
+                  <div className="relative flex items-center justify-center">
+                    <span className="absolute w-6 h-6 rounded-full bg-amber-400/25 animate-ping" />
+                    <span className="relative z-10 w-3.5 h-3.5 rounded-full bg-amber-400 border-2 border-[#08150d] shadow-[0_0_10px_rgba(245,158,11,0.95)]" />
+                  </div>
+                  {transitProgress && (
+                    <span className="text-[8.5px] font-mono font-bold text-amber-200 bg-[#0d120e]/90 px-1 py-0.2 rounded border border-amber-500/70 mt-1 leading-none shadow whitespace-nowrap">
+                      {transitProgress.percent}%
+                    </span>
                   )}
-                </div>
-              </div>
-              <span
-                className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded border mt-1 shadow drop-shadow whitespace-nowrap ${
-                  expedition
-                    ? 'text-amber-200 bg-[#1a1207]/95 border-amber-500/90'
-                    : 'text-emerald-300 bg-[#06120a]/90 border-emerald-700/80'
-                }`}
-              >
-                {expedition && transitProgress
-                  ? `У ДОРОЗІ • ${transitProgress.percent}%`
-                  : isAtCamp
-                  ? 'ТАБІР (ВИ ТУТ)'
-                  : 'ВИ ТУТ'}
-              </span>
+                </>
+              ) : (
+                <>
+                  <div className="relative flex items-center justify-center">
+                    {arrivalPulse && (
+                      <div className="absolute w-16 h-16 rounded-full border-2 border-emerald-300 bg-emerald-400/25 animate-ping" />
+                    )}
+                    <div className="absolute w-12 h-12 rounded-full border border-emerald-400 bg-emerald-500/20 shadow-[0_0_20px_rgba(16,185,129,0.7)] animate-pulse" />
+                    <div
+                      className={`relative z-10 p-2 rounded-full bg-[#08150d] border border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.9)] transition-transform duration-300 ${
+                        arrivalPulse ? 'scale-110' : 'scale-100'
+                      }`}
+                    >
+                      {isAtCamp ? (
+                        <Tent className="w-5 h-5 text-emerald-300" />
+                      ) : (
+                        <Crosshair className="w-5 h-5 text-emerald-300 animate-spin-slow" />
+                      )}
+                    </div>
+                  </div>
+                  <span className="text-[9.5px] font-mono font-bold text-emerald-300 bg-[#06120a]/90 px-1.5 py-0.5 rounded border border-emerald-700/80 mt-1 shadow drop-shadow whitespace-nowrap">
+                    {isAtCamp ? 'ТАБІР (ВИ ТУТ)' : 'ВИ ТУТ'}
+                  </span>
+                </>
+              )}
             </div>
 
             {/* Базовий табір */}
