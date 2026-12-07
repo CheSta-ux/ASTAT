@@ -9,12 +9,13 @@ import {
   HelpCircle,
   LocateFixed,
   Archive,
-  ShieldAlert
+  ShieldAlert,
+  Clock
 } from 'lucide-react';
 import type {
   Coordinates,
   ExpeditionState,
-  NearbyPlayer, // <-- Онлайн гравці в секторі
+  NearbyPlayer,
   NotificationState,
   OtherPlayerCamp,
   PlayerStats,
@@ -28,6 +29,7 @@ import type { SearchEventChoice } from '../constants/searchEvents';
 import {
   SectorTacticalIcon,
   latLngToWorldPixel,
+  formatTravelDuration,
   type TargetSelection
 } from './map/mapHelpers';
 import { MapAtmosphereAndFog } from './map/MapAtmosphereAndFog';
@@ -95,6 +97,7 @@ export const MapView: React.FC<MapViewProps> = ({
     cameraWorld,
     cameraLatLng,
     playerScreen,
+    transitRouteScreens,
     campScreen,
     distanceToCampMeters,
     isAtCamp,
@@ -226,9 +229,50 @@ export const MapView: React.FC<MapViewProps> = ({
             zoom={zoom}
           />
 
+          {/* 2.5 Жива лінія маршруту від точки А до точки Б під час маршу */}
+          {expedition && transitRouteScreens && (
+            <svg
+              className="absolute inset-0 w-full h-full pointer-events-none z-[18]"
+              viewBox={`0 0 ${containerSize.width} ${containerSize.height}`}
+            >
+              {/* Залишок шляху (пунктир від поточної позиції до цілі Б) */}
+              <line
+                x1={transitRouteScreens.current.x}
+                y1={transitRouteScreens.current.y}
+                x2={transitRouteScreens.dest.x}
+                y2={transitRouteScreens.dest.y}
+                stroke="#f59e0b"
+                strokeWidth="2.5"
+                strokeDasharray="6 6"
+                strokeLinecap="round"
+                opacity="0.9"
+              />
+              {/* Пройдена частина шляху (суцільна лінія від точки А до маркера гравця) */}
+              <line
+                x1={transitRouteScreens.start.x}
+                y1={transitRouteScreens.start.y}
+                x2={transitRouteScreens.current.x}
+                y2={transitRouteScreens.current.y}
+                stroke="#34d399"
+                strokeWidth="3"
+                strokeLinecap="round"
+                opacity="0.95"
+              />
+              {/* Точка старту А */}
+              <circle
+                cx={transitRouteScreens.start.x}
+                cy={transitRouteScreens.start.y}
+                r="5"
+                fill="#06120a"
+                stroke="#34d399"
+                strokeWidth="2"
+              />
+            </svg>
+          )}
+
           {/* 3. Тактичні маркери */}
           <div className="absolute inset-0 pointer-events-none z-20">
-            {/* Гравець */}
+            {/* Рухомий маркер гравця */}
             <div
               style={{
                 position: 'absolute',
@@ -243,21 +287,41 @@ export const MapView: React.FC<MapViewProps> = ({
                 {arrivalPulse && (
                   <div className="absolute w-16 h-16 rounded-full border-2 border-emerald-300 bg-emerald-400/25 animate-ping" />
                 )}
-                <div className="absolute w-12 h-12 rounded-full border border-emerald-400 bg-emerald-500/20 shadow-[0_0_20px_rgba(16,185,129,0.7)] animate-pulse" />
                 <div
-                  className={`relative z-10 p-2 rounded-full bg-[#08150d] border border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.9)] transition-transform duration-300 ${
-                    arrivalPulse ? 'scale-110' : 'scale-100'
-                  }`}
+                  className={`absolute w-12 h-12 rounded-full border ${
+                    expedition
+                      ? 'border-amber-400 bg-amber-500/25 shadow-[0_0_22px_rgba(245,158,11,0.8)]'
+                      : 'border-emerald-400 bg-emerald-500/20 shadow-[0_0_20px_rgba(16,185,129,0.7)]'
+                  } animate-pulse`}
+                />
+                <div
+                  className={`relative z-10 p-2 rounded-full bg-[#08150d] border shadow-lg transition-transform duration-300 ${
+                    expedition
+                      ? 'border-amber-400 shadow-[0_0_14px_rgba(245,158,11,0.95)]'
+                      : 'border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.9)]'
+                  } ${arrivalPulse ? 'scale-110' : 'scale-100'}`}
                 >
-                  {isAtCamp ? (
+                  {expedition ? (
+                    <Footprints className="w-5 h-5 text-amber-300 animate-bounce" />
+                  ) : isAtCamp ? (
                     <Tent className="w-5 h-5 text-emerald-300" />
                   ) : (
                     <Crosshair className="w-5 h-5 text-emerald-300 animate-spin-slow" />
                   )}
                 </div>
               </div>
-              <span className="text-[9.5px] font-mono font-bold text-emerald-300 bg-[#06120a]/90 px-1.5 py-0.5 rounded border border-emerald-700/80 mt-1 shadow drop-shadow whitespace-nowrap">
-                {isAtCamp ? 'ТАБІР (ВИ ТУТ)' : 'ВИ ТУТ'}
+              <span
+                className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded border mt-1 shadow drop-shadow whitespace-nowrap ${
+                  expedition
+                    ? 'text-amber-200 bg-[#1a1207]/95 border-amber-500/90'
+                    : 'text-emerald-300 bg-[#06120a]/90 border-emerald-700/80'
+                }`}
+              >
+                {expedition && transitProgress
+                  ? `У ДОРОЗІ • ${transitProgress.percent}%`
+                  : isAtCamp
+                  ? 'ТАБІР (ВИ ТУТ)'
+                  : 'ВИ ТУТ'}
               </span>
             </div>
 
@@ -393,12 +457,12 @@ export const MapView: React.FC<MapViewProps> = ({
                       <div
                         className={`w-10 h-10 rounded-full border-2 ${
                           sector.isExpeditionDestination
-                            ? 'border-amber-400 bg-amber-500/20 shadow-[0_0_15px_rgba(245,158,11,0.6)] animate-ping'
+                            ? 'border-amber-400 bg-amber-500/25 shadow-[0_0_18px_rgba(245,158,11,0.85)] animate-pulse'
                             : 'border-yellow-400 bg-yellow-400/15 shadow-[0_0_15px_rgba(250,204,21,0.7)] animate-pulse'
                         } flex items-center justify-center`}
                       >
                         {sector.isExpeditionDestination ? (
-                          <Footprints className="w-5 h-5 text-amber-300 animate-bounce" />
+                          <MapPin className="w-5 h-5 text-amber-300" />
                         ) : (
                           <HelpCircle className="w-5 h-5 text-yellow-300" />
                         )}
@@ -409,7 +473,7 @@ export const MapView: React.FC<MapViewProps> = ({
                         sector.isExpeditionDestination ? 'text-amber-300' : 'text-yellow-300'
                       }`}
                     >
-                      {sector.distanceMeters}м
+                      {sector.isExpeditionDestination ? `ЦІЛЬ • ${sector.distanceMeters}м` : `${sector.distanceMeters}м`}
                     </span>
                   </div>
                 );
@@ -439,12 +503,12 @@ export const MapView: React.FC<MapViewProps> = ({
                       <div className="absolute w-10 h-10 rounded-full border-2 border-yellow-400 bg-yellow-400/15 shadow-[0_0_15px_rgba(250,204,21,0.7)] animate-pulse" />
                     )}
                     {isTargetOfMarch && (
-                      <div className="absolute w-10 h-10 rounded-full border border-amber-400 bg-amber-500/20 animate-ping" />
+                      <div className="absolute w-10 h-10 rounded-full border-2 border-amber-400 bg-amber-500/25 shadow-[0_0_16px_rgba(245,158,11,0.85)] animate-pulse" />
                     )}
 
                     <div className="relative z-10 flex items-center justify-center p-1.5 drop-shadow-[0_2px_4px_rgba(0,0,0,1)]">
                       {isTargetOfMarch ? (
-                        <Footprints className="w-5 h-5 text-amber-300 animate-bounce" />
+                        <MapPin className="w-5 h-5 text-amber-300" />
                       ) : sector.isScanning ? (
                         <Radio className="w-4 h-4 text-emerald-500/50 animate-pulse" />
                       ) : (
@@ -476,12 +540,55 @@ export const MapView: React.FC<MapViewProps> = ({
                         : 'text-emerald-400/80'
                     }`}
                   >
-                    {sector.distanceMeters}м
+                    {isTargetOfMarch ? `ЦІЛЬ • ${sector.distanceMeters}м` : `${sector.distanceMeters}м`}
                   </span>
                 </div>
               );
             })}
           </div>
+
+          {/* 4. Компактний живий індикатор маршу прямо на карті (видно без скролу на мобільному) */}
+          {expedition && transitProgress && (
+            <div
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenAfkModal?.();
+              }}
+              className="lg:hidden absolute bottom-2 left-2 right-2 z-30 bg-[#0b150e]/95 border border-amber-500/80 rounded-lg p-2.5 shadow-2xl backdrop-blur-md space-y-1.5 cursor-pointer active:scale-[0.99]"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Footprints className="w-4 h-4 text-amber-400 animate-bounce shrink-0" />
+                  <span className="font-bold text-slate-100 truncate">
+                    {transitProgress.destData.name}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-amber-300 font-mono font-bold flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    {formatTravelDuration(transitProgress.remainingSec)}
+                  </span>
+                  <span className="px-2 py-0.5 bg-[#1a3321] border border-[#3b6b46] rounded text-[10px] font-bold text-emerald-200">
+                    Деталі
+                  </span>
+                </div>
+              </div>
+
+              <div className="w-full bg-[#060d08] h-1.5 rounded-full overflow-hidden border border-[#223d29]">
+                <div
+                  className="bg-amber-400 h-full transition-all duration-200"
+                  style={{ width: `${transitProgress.percent}%` }}
+                />
+              </div>
+
+              <div className="flex items-center justify-between text-[10px] text-[#8ea894] font-mono">
+                <span>
+                  Пройдено: <b className="text-emerald-300">{transitProgress.coveredMeters}м</b> / {transitProgress.totalMeters}м
+                </span>
+                <span className="text-amber-300 font-bold">{transitProgress.percent}%</span>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Мобільна панель швидкої дії */}

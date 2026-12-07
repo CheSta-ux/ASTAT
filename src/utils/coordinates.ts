@@ -12,7 +12,7 @@ export const offsetGeoBySectors = (
 ): { lat: number; lng: number } => {
   // dy > 0 — це ПІВНІЧ (збільшення lat)
   const dLat = (dySectors * SECTOR_METERS) / EARTH_RADIUS_METERS;
-  
+
   // dx > 0 — це СХІД (збільшення lng з урахуванням звуження меридіанів до полюсів)
   const latRad = (originLat * Math.PI) / 180;
   const dLng = (dxSectors * SECTOR_METERS) / (EARTH_RADIUS_METERS * Math.cos(latRad));
@@ -49,7 +49,7 @@ export const calculateRealisticTravelTime = (
   envModifiers?: { speedMultiplier?: number; hungerMultiplier?: number }
 ): { seconds: number; meters: number; hungerCost: number } => {
   const meters = calculateHaversineDistanceMeters(origin.lat, origin.lng, target.lat, target.lng);
-  let speedMps = 1.25; // 4.5 км/год
+  let speedMps = 2.5; // Прискорений тактичний темп (9.0 км/год, у 2 рази швидше)
 
   if (spec === 'scout') speedMps *= 1.25;
   if (conditions.includes('bleeding')) speedMps *= 0.5;

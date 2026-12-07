@@ -42,7 +42,7 @@ export const AfkModal: React.FC<AfkModalProps> = ({
     const remainingMeters = Math.max(0, Math.round(totalMeters * (1 - progressRatio)));
     const coveredMeters = Math.max(0, totalMeters - remainingMeters);
 
-    let speed = 4.5;
+    let speed = 9.0; // базова швидкість у км/год
     if (player?.specialization === 'scout') speed *= 1.25;
     if (player?.conditions.includes('bleeding')) speed *= 0.5;
     if (environment?.speedMultiplier) speed *= environment.speedMultiplier;

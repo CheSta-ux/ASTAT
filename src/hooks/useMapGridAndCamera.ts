@@ -83,7 +83,7 @@ export function useMapGridAndCamera({
     setPanPx({ x: Math.round(startPanX), y: Math.round(startPanY) });
     setArrivalPulse(true);
 
-    const durationMs = 480;
+    const durationMs = 420;
     const startTime = performance.now();
     let rafId = 0;
     let cancelled = false;
@@ -122,11 +122,13 @@ export function useMapGridAndCamera({
   const startPanRef = useRef({ x: 0, y: 0 });
   const hasMovedRef = useRef(false);
 
+  // Частіший тик (200 мс) під час маршу для плавного руху маркера на карті
   const [currentTime, setCurrentTime] = useState(Date.now());
   useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(Date.now()), 1000);
+    const stepMs = expedition ? 200 : 1000;
+    const timer = setInterval(() => setCurrentTime(Date.now()), stepMs);
     return () => clearInterval(timer);
-  }, []);
+  }, [Boolean(expedition)]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -144,7 +146,48 @@ export function useMapGridAndCamera({
     return () => observer.disconnect();
   }, []);
 
-  const playerWorld = useMemo(() => latLngToWorldPixel(coords.lat, coords.lng, zoom), [coords.lat, coords.lng, zoom]);
+  const expeditionTargetCoords = useMemo(() => {
+    if (!expedition) return null;
+    return (
+      expedition.targetCoords || {
+        lat: expedition.targetY / 1000,
+        lng: expedition.targetX / 1000
+      }
+    );
+  }, [expedition]);
+
+  // Плавна частка пройденого шляху (0..1) для анімації маркера між точкою А та точкою Б
+  const smoothTransitRatio = useMemo(() => {
+    if (!expedition) return 0;
+    const totalMs = Math.max(1000, (expedition.totalDuration || 1) * 1000);
+    if (expedition.endsAt) {
+      const remainingMs = Math.max(0, expedition.endsAt - currentTime);
+      return Math.min(1, Math.max(0, 1 - remainingMs / totalMs));
+    }
+    const duration = expedition.totalDuration || 1;
+    return Math.min(1, Math.max(0, (duration - expedition.remaining) / duration));
+  }, [expedition, currentTime]);
+
+  // Поточні інтерпольовані координати гравця (якщо в дорозі — рухаються від coords до expeditionTargetCoords)
+  const livePlayerCoords = useMemo(() => {
+    if (!expedition || !expeditionTargetCoords) {
+      return { lat: coords.lat, lng: coords.lng };
+    }
+    return {
+      lat: coords.lat + (expeditionTargetCoords.lat - coords.lat) * smoothTransitRatio,
+      lng: coords.lng + (expeditionTargetCoords.lng - coords.lng) * smoothTransitRatio
+    };
+  }, [expedition, expeditionTargetCoords, coords.lat, coords.lng, smoothTransitRatio]);
+
+  const startWorld = useMemo(() => latLngToWorldPixel(coords.lat, coords.lng, zoom), [coords.lat, coords.lng, zoom]);
+  const playerWorld = useMemo(
+    () => latLngToWorldPixel(livePlayerCoords.lat, livePlayerCoords.lng, zoom),
+    [livePlayerCoords.lat, livePlayerCoords.lng, zoom]
+  );
+  const destWorld = useMemo(
+    () => (expeditionTargetCoords ? latLngToWorldPixel(expeditionTargetCoords.lat, expeditionTargetCoords.lng, zoom) : null),
+    [expeditionTargetCoords?.lat, expeditionTargetCoords?.lng, zoom]
+  );
   const campWorld = useMemo(
     () => (campCoords ? latLngToWorldPixel(campCoords.lat, campCoords.lng, zoom) : null),
     [campCoords?.lat, campCoords?.lng, zoom]
@@ -171,6 +214,38 @@ export function useMapGridAndCamera({
     [playerWorld.x, playerWorld.y, cameraWorld.x, cameraWorld.y, containerSize.width, containerSize.height]
   );
 
+  // Екранні координати точки старту (А) та точки призначення (Б) під час руху
+  const transitRouteScreens = useMemo(() => {
+    if (!expedition || !destWorld) return null;
+    const halfW = containerSize.width / 2;
+    const halfH = containerSize.height / 2;
+    return {
+      start: {
+        x: startWorld.x - cameraWorld.x + halfW,
+        y: startWorld.y - cameraWorld.y + halfH
+      },
+      current: {
+        x: playerWorld.x - cameraWorld.x + halfW,
+        y: playerWorld.y - cameraWorld.y + halfH
+      },
+      dest: {
+        x: destWorld.x - cameraWorld.x + halfW,
+        y: destWorld.y - cameraWorld.y + halfH
+      }
+    };
+  }, [
+    expedition,
+    destWorld,
+    startWorld.x,
+    startWorld.y,
+    playerWorld.x,
+    playerWorld.y,
+    cameraWorld.x,
+    cameraWorld.y,
+    containerSize.width,
+    containerSize.height
+  ]);
+
   const campScreen = useMemo(
     () =>
       campWorld
@@ -185,16 +260,23 @@ export function useMapGridAndCamera({
   const distanceToCampMeters = useMemo(
     () =>
       campCoords
-        ? Math.round(calculateHaversineDistanceMeters(coords.lat, coords.lng, campCoords.lat, campCoords.lng))
+        ? Math.round(
+            calculateHaversineDistanceMeters(
+              livePlayerCoords.lat,
+              livePlayerCoords.lng,
+              campCoords.lat,
+              campCoords.lng
+            )
+          )
         : null,
-    [coords.lat, coords.lng, campCoords]
+    [livePlayerCoords.lat, livePlayerCoords.lng, campCoords]
   );
 
-  const isAtCamp = distanceToCampMeters !== null && distanceToCampMeters < 50;
+  const isAtCamp = !expedition && distanceToCampMeters !== null && distanceToCampMeters < 50;
   const liveRadarRadius = environment?.radarRadiusMeters ?? 165;
 
   const effectiveSpeedKmh = useMemo(() => {
-    let speed = 4.5;
+    let speed = 9.0; // Синхронізовано з 2.5 м/с
     if (player.specialization === 'scout') speed *= 1.25;
     if (player.conditions.includes('bleeding')) speed *= 0.5;
     if (environment?.speedMultiplier) speed *= environment.speedMultiplier;
@@ -245,16 +327,6 @@ export function useMapGridAndCamera({
       gy: Math.round((cameraLatLng.lat - gridOrigin.lat) / gridStep.dLat)
     };
   }, [cameraLatLng.lat, cameraLatLng.lng, gridOrigin.lat, gridOrigin.lng, gridStep]);
-
-  const expeditionTargetCoords = useMemo(() => {
-    if (!expedition) return null;
-    return (
-      expedition.targetCoords || {
-        lat: expedition.targetY / 1000,
-        lng: expedition.targetX / 1000
-      }
-    );
-  }, [expedition]);
 
   const sectorList = useMemo(() => {
     const map = new Map<string, { lat: number; lng: number; key: string }>();
@@ -332,7 +404,7 @@ export function useMapGridAndCamera({
         terrainCacheRef.current[s.key] = cached;
         return false;
       }
-      const dist = calculateHaversineDistanceMeters(coords.lat, coords.lng, s.lat, s.lng);
+      const dist = calculateHaversineDistanceMeters(livePlayerCoords.lat, livePlayerCoords.lng, s.lat, s.lng);
       return dist <= 350 || exploredSet.has(s.key);
     });
 
@@ -353,16 +425,21 @@ export function useMapGridAndCamera({
       isMounted = false;
       clearTimeout(timer);
     };
-  }, [sectorList, radarMap, coords.lat, coords.lng, exploredSet]);
+  }, [sectorList, radarMap, livePlayerCoords.lat, livePlayerCoords.lng, exploredSet]);
 
   const visibleSectors = useMemo(() => {
     return sectorList.map((sec) => {
-      const distFromPlayer = calculateHaversineDistanceMeters(coords.lat, coords.lng, sec.lat, sec.lng);
+      const distFromPlayer = calculateHaversineDistanceMeters(
+        livePlayerCoords.lat,
+        livePlayerCoords.lng,
+        sec.lat,
+        sec.lng
+      );
       const distFromCamp = campCoords
         ? calculateHaversineDistanceMeters(sec.lat, sec.lng, campCoords.lat, campCoords.lng)
         : Infinity;
       const isCampSector = distFromCamp < 45;
-      const isCurrentPlayerPos = distFromPlayer < 45;
+      const isCurrentPlayerPos = !expedition && distFromPlayer < 45;
 
       const isLiveRadar = distFromPlayer <= liveRadarRadius;
       const isEverExplored = exploredSet.has(sec.key) || isCurrentPlayerPos || isCampSector;
@@ -411,7 +488,9 @@ export function useMapGridAndCamera({
     });
   }, [
     sectorList,
-    coords,
+    livePlayerCoords.lat,
+    livePlayerCoords.lng,
+    expedition,
     campCoords,
     exploredSet,
     radarMap,
@@ -469,10 +548,8 @@ export function useMapGridAndCamera({
       expeditionTargetCoords.lat,
       expeditionTargetCoords.lng
     );
-    const duration = expedition.totalDuration || 1;
-    const progressRatio = Math.min(1, Math.max(0, (duration - expedition.remaining) / duration));
-    const percent = Math.round(progressRatio * 100);
-    const remainingMeters = Math.max(0, Math.round(totalMeters * (1 - progressRatio)));
+    const percent = Math.round(smoothTransitRatio * 100);
+    const remainingMeters = Math.max(0, Math.round(totalMeters * (1 - smoothTransitRatio)));
     const coveredMeters = Math.max(0, totalMeters - remainingMeters);
 
     const destSectorInMap = visibleSectors.find(
@@ -496,7 +573,7 @@ export function useMapGridAndCamera({
       percent,
       remainingSec: expedition.remaining
     };
-  }, [expedition, expeditionTargetCoords, coords, visibleSectors, selectedTarget]);
+  }, [expedition, expeditionTargetCoords, coords, smoothTransitRatio, visibleSectors, selectedTarget]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -625,6 +702,7 @@ export function useMapGridAndCamera({
     cameraWorld,
     cameraLatLng,
     playerScreen,
+    transitRouteScreens,
     campScreen,
     distanceToCampMeters,
     isAtCamp,
