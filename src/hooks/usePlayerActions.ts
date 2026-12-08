@@ -10,9 +10,13 @@ import type {
   TabType,
   WorldEnvironment
 } from '../types/game';
-import { calculateRealisticTravelTime, calculateHaversineDistanceMeters } from '../utils/coordinates';
+import {
+  calculateRealisticTravelTime,
+  calculateHaversineDistanceMeters,
+  offsetGeoBySectors
+} from '../utils/coordinates';
+import { getCachedSectorTerrain, checkCoordinateIsWater } from '../utils/waterDetectorService';
 import { createSectorData } from '../utils/sectorGenerator';
-import { getCachedSectorTerrain } from '../utils/waterDetectorService';
 import { getSectorSearchStatus, type SectorSearchRecord } from '../utils/sectorCooldownManager';
 import { saveActiveExpedition, getSurroundingSectorKeys } from './usePlayerPersistence';
 import { useGameLoop } from './useGameLoop';
@@ -129,8 +133,50 @@ export function usePlayerActions({
     );
 
     const hasCamp = Boolean(campCoords);
-    const respawnCoords = campCoords ? { ...campCoords } : { ...coords };
+    let respawnCoords: Coordinates;
+
+    if (campCoords) {
+      respawnCoords = { ...campCoords };
+    } else {
+      // Якщо табору ще немає — відкидаємо гравця на 800–1400 м (8–14 секторів) на сушу
+      let chosenLat = deathLat;
+      let chosenLng = deathLng;
+
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const angle = Math.random() * Math.PI * 2;
+        const distSectors = 8 + Math.floor(Math.random() * 7); // 8..14 секторів (800..1400 м)
+        const dx = Math.round(Math.cos(angle) * distSectors);
+        const dy = Math.round(Math.sin(angle) * distSectors);
+        const candidate = offsetGeoBySectors(deathLat, deathLng, dx, dy);
+
+        const waterCheck = await checkCoordinateIsWater(candidate.lat, candidate.lng);
+        if (!waterCheck.isWater) {
+          chosenLat = Number(candidate.lat.toFixed(5));
+          chosenLng = Number(candidate.lng.toFixed(5));
+          break;
+        }
+      }
+
+      // Резервний зсув, якщо всі 8 перевірок влучили у водойму
+      if (chosenLat === deathLat && chosenLng === deathLng) {
+        const fallback = offsetGeoBySectors(deathLat, deathLng, 9, 9);
+        chosenLat = Number(fallback.lat.toFixed(5));
+        chosenLng = Number(fallback.lng.toFixed(5));
+      }
+
+      respawnCoords = {
+        x: Math.round(chosenLng * 1000),
+        y: Math.round(chosenLat * 1000),
+        lat: chosenLat,
+        lng: chosenLng
+      };
+    }
+
+    const newRevealed = getSurroundingSectorKeys(respawnCoords.lat, respawnCoords.lng);
+    const nextExplored = Array.from(new Set([...exploredSectors, ...newRevealed]));
+
     setCoords(respawnCoords);
+    setExploredSectors(nextExplored);
     setSelectedTarget(null);
     setExpedition(null);
     saveActiveExpedition(null);
@@ -149,18 +195,26 @@ export function usePlayerActions({
       maxHp: respawnMaxHp,
       hunger: 60,
       astatCoins: 0,
-      conditions: preservedConditions
+      conditions: preservedConditions,
+      exploredCount: nextExplored.length
     };
 
     setPlayer(respawnedPlayer);
-    syncGameState(respawnedPlayer, [], respawnCoords);
+    syncGameState(respawnedPlayer, [], respawnCoords, undefined, nextExplored);
+
+    const respawnDistMeters = calculateHaversineDistanceMeters(
+      deathLat,
+      deathLng,
+      respawnCoords.lat,
+      respawnCoords.lng
+    );
 
     notify(
       stashCreated
-        ? `💀 Ви загинули. На координатах [${deathLat.toFixed(4)}°, ${deathLng.toFixed(4)}°] залишився схрон (${lostItemsCount} речей)!`
+        ? `💀 Ви загинули! Схрон (${lostItemsCount} речей) лишився на [${deathLat.toFixed(4)}°, ${deathLng.toFixed(4)}°]. Ви опритомніли за ${respawnDistMeters} м звідти.`
         : hasCamp
         ? `💀 Ви здалися та загинули. Повернення до базового табору.`
-        : `💀 Ви здалися та загинули. Ви опритомніли на місці падіння без спорядження.`,
+        : `💀 Ви загинули та опритомніли без спорядження за ${respawnDistMeters} м від місця падіння.`,
       'danger'
     );
     setActiveTab('map');
@@ -169,8 +223,10 @@ export function usePlayerActions({
     inventory,
     player,
     campCoords,
+    exploredSectors,
     createDeathStash,
     setCoords,
+    setExploredSectors,
     setSelectedTarget,
     setExpedition,
     setInventory,
