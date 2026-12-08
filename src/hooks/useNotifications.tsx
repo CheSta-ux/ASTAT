@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback } from 'react';
 import type { NotificationState } from '../types/game';
+import { soundEngine } from '../utils/soundEngine';
 
 export type NotifyFn = (msg: string, type?: 'info' | 'warn' | 'danger' | 'success') => void;
 
@@ -13,6 +14,16 @@ export function useNotifications() {
       return;
     }
     lastNotificationRef.current = { msg, time: now };
+
+    if (msg.includes('зачіпку') || msg.includes('Координати розшифровано') || msg.includes('Директиву виконано')) {
+      soundEngine.playLoreDiscovery();
+    } else if (type === 'danger') {
+      soundEngine.playDangerAlert();
+    } else if (type === 'success') {
+      soundEngine.playLootSuccess();
+    } else if (msg.includes('ефір') || msg.includes('Крик')) {
+      soundEngine.playRadioStatic();
+    }
 
     const id = now + Math.random();
     setNotifications((prev) => [...prev.slice(-2), { id, msg, type }]);

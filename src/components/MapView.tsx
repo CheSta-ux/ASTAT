@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   MapPin,
   Tent,
@@ -35,6 +35,7 @@ import {
 import { MapAtmosphereAndFog } from './map/MapAtmosphereAndFog';
 import { MobileQuickActions, SectorDetailsSidebar } from './map/SectorDetailsPanel';
 import { useMapGridAndCamera } from '../hooks/useMapGridAndCamera';
+import { soundEngine } from '../utils/soundEngine';
 
 interface MapViewProps {
   coords: Coordinates;
@@ -133,11 +134,20 @@ export const MapView: React.FC<MapViewProps> = ({
     zoom
   });
 
+  useEffect(() => {
+    const hasRadCondition = player.conditions.includes('radiation');
+    const sectorRad = isAtCamp ? 0 : currentSectorInfo.radHazard;
+    const effectiveRad = hasRadCondition ? Math.max(0.55, sectorRad) : sectorRad;
+    soundEngine.setRadiationLevel(effectiveRad);
+    return () => soundEngine.stopGeiger();
+  }, [player.conditions, isAtCamp, currentSectorInfo.radHazard]);
+
   const handleMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (hasMovedRef.current || expedition) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const target = resolveClickTarget(e.clientX - rect.left, e.clientY - rect.top);
     if (target) {
+      soundEngine.playRadarPing();
       setSelectedTarget(target);
     }
   };

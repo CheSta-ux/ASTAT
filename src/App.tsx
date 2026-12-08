@@ -28,6 +28,7 @@ import { supabase } from './lib/supabase';
 import { useAuthSession } from './hooks/useAuthSession';
 import { useSectorPlayers } from './hooks/useSectorPlayers';
 import { useQuests } from './hooks/useQuests';
+import { soundEngine } from './utils/soundEngine';
 
 const DEFAULT_COORDS: Coordinates = {
   x: 0,
@@ -204,7 +205,10 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0d0b] text-[#d3ded5] font-mono selection:bg-[#2b5936] selection:text-white relative overflow-x-hidden flex flex-col justify-between pb-24 md:pb-0">
+    <div
+      onPointerDown={() => soundEngine.unlock()}
+      className="min-h-screen bg-[#0a0d0b] text-[#d3ded5] font-mono selection:bg-[#2b5936] selection:text-white relative overflow-x-hidden flex flex-col justify-between pb-24 md:pb-0"
+    >
       <div className="pointer-events-none fixed inset-0 z-50 bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.02)_0%,transparent_100%)] opacity-80" />
       <div
         className="pointer-events-none fixed inset-0 z-50 opacity-20"

@@ -3,10 +3,12 @@ import {
   Heart, Flame, Shield, Sparkles, Coins, Copy, Check, 
   Activity, AlertTriangle, Bed, Utensils, Crosshair, X,
   Maximize2, Minimize2, Sun, Moon, Sunset, Sunrise,
-  Cloud, CloudRain, CloudSnow, CloudFog, CloudLightning, Wind, Compass
+  Cloud, CloudRain, CloudSnow, CloudFog, CloudLightning, Wind, Compass,
+  Volume2, VolumeX
 } from 'lucide-react';
 import type { PlayerStats, WorldEnvironment } from '../types/game';
 import { TOKEN_CONFIG } from '../constants/token';
+import { soundEngine } from '../utils/soundEngine';
 
 interface HeaderHUDProps {
   player: PlayerStats;
@@ -32,6 +34,14 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
 
   const [copied, setCopied] = useState(false);
   const [isAppFullscreen, setIsAppFullscreen] = useState(false);
+
+  const [isMuted, setIsMuted] = useState<boolean>(() => soundEngine.getMuted());
+
+  const toggleSound = () => {
+    const next = !isMuted;
+    soundEngine.setMuted(next);
+    setIsMuted(next);
+  };
 
   const isComfort = player.conditions.includes('comfort');
   const isBleeding = player.conditions.includes('bleeding');
@@ -175,6 +185,24 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
                     <Maximize2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     <span className="hidden md:inline text-[10px] font-bold">Весь екран</span>
                   </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleSound}
+                title={isMuted ? 'Увімкнути тактичний звук' : 'Вимкнути звук'}
+                aria-label={isMuted ? 'Увімкнути звук' : 'Вимкнути звук'}
+                className={`px-2 py-1 rounded border flex items-center gap-1 whitespace-nowrap transition active:scale-95 cursor-pointer ml-0.5 ${
+                  isMuted
+                    ? 'bg-[#171414] hover:bg-[#241c1c] text-[#7c8c80] border-[#2e3b31]'
+                    : 'bg-[#132619] hover:bg-[#1d3b27] text-emerald-300 border-emerald-600/80'
+                }`}
+              >
+                {isMuted ? (
+                  <VolumeX className="w-3.5 h-3.5 text-rose-400/80 shrink-0" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 )}
               </button>
             </div>
