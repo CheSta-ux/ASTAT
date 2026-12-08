@@ -1,12 +1,10 @@
-// Автономний процедурний звуковий рушій на Web Audio API (без зовнішніх аудіофайлів)
+// Автономний процедурний звуковий рушій на Web Audio API (без фонового тріску)
 
 const MUTE_STORAGE_KEY = 'astat_sound_muted_v1';
 
 class TacticalSoundEngine {
   private ctx: AudioContext | null = null;
   private isMuted: boolean = false;
-  private geigerTimer: ReturnType<typeof setInterval> | null = null;
-  private currentRadIntensity: number = 0;
 
   constructor() {
     try {
@@ -21,7 +19,9 @@ class TacticalSoundEngine {
     if (typeof window === 'undefined') return null;
 
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
     }
@@ -47,18 +47,13 @@ class TacticalSoundEngine {
       localStorage.setItem(MUTE_STORAGE_KEY, String(muted));
     } catch {}
 
-    if (muted) {
-      this.stopGeiger();
-    } else {
+    if (!muted) {
       this.getContext();
       this.playClick();
-      if (this.currentRadIntensity > 0.12) {
-        this.startGeigerLoop();
-      }
     }
   }
 
-  // 1. Глухий тактичний клік інтерфейсу
+  // 1. Чіткий механічний тактичний клік при натисканні на кнопку
   public playClick() {
     const ctx = this.getContext();
     if (!ctx) return;
@@ -68,10 +63,10 @@ class TacticalSoundEngine {
     const gain = ctx.createGain();
 
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(620, now);
-    osc.frequency.exponentialRampToValueAtTime(180, now + 0.035);
+    osc.frequency.setValueAtTime(680, now);
+    osc.frequency.exponentialRampToValueAtTime(210, now + 0.032);
 
-    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.setValueAtTime(0.085, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
 
     osc.connect(gain);
@@ -94,14 +89,14 @@ class TacticalSoundEngine {
     osc.frequency.setValueAtTime(980, now);
     osc.frequency.exponentialRampToValueAtTime(1320, now + 0.09);
 
-    gain.gain.setValueAtTime(0.07, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    gain.gain.setValueAtTime(0.065, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
 
     osc.connect(gain);
     gain.connect(ctx.destination);
 
     osc.start(now);
-    osc.stop(now + 0.19);
+    osc.stop(now + 0.17);
   }
 
   // 3. Звук знайденого луту або виконаного протоколу
@@ -173,7 +168,7 @@ class TacticalSoundEngine {
       osc.frequency.setValueAtTime(210, start);
       osc.frequency.linearRampToValueAtTime(135, start + 0.11);
 
-      gain.gain.setValueAtTime(0.1, start);
+      gain.gain.setValueAtTime(0.095, start);
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
 
       osc.connect(gain);
@@ -190,7 +185,7 @@ class TacticalSoundEngine {
     if (!ctx) return;
 
     const now = ctx.currentTime;
-    const bufferSize = Math.floor(ctx.sampleRate * 0.16);
+    const bufferSize = Math.floor(ctx.sampleRate * 0.15);
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
 
@@ -207,98 +202,15 @@ class TacticalSoundEngine {
     filter.Q.setValueAtTime(2.5, now);
 
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.14, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
 
     noise.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
 
     noise.start(now);
-    noise.stop(now + 0.16);
-  }
-
-  // 7. Теплий потріскуючий звук вогнища під час відпочинку в таборі
-  public playCampfireRest() {
-    const ctx = this.getContext();
-    if (!ctx) return;
-
-    const now = ctx.currentTime;
-    for (let i = 0; i < 6; i++) {
-      const start = now + i * 0.11 + Math.random() * 0.05;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(900 + Math.random() * 1400, start);
-
-      gain.gain.setValueAtTime(0.04, start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.025);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start(start);
-      osc.stop(start + 0.03);
-    }
-  }
-
-  // 8. Одиничне клацання лічильника Гейгера
-  private playGeigerTick() {
-    const ctx = this.getContext();
-    if (!ctx) return;
-
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(1800 + Math.random() * 900, now);
-
-    gain.gain.setValueAtTime(0.045, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.012);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-
-    osc.start(now);
-    osc.stop(now + 0.015);
-  }
-
-  // Керування фоновим тріском лічильника Гейгера (intensity: 0..1)
-  public setRadiationLevel(intensity: number) {
-    this.currentRadIntensity = Math.max(0, Math.min(1, intensity));
-
-    if (this.currentRadIntensity <= 0.12 || this.isMuted) {
-      this.stopGeiger();
-      return;
-    }
-
-    if (!this.geigerTimer) {
-      this.startGeigerLoop();
-    }
-  }
-
-  private startGeigerLoop() {
-    this.stopGeiger();
-    this.geigerTimer = setInterval(() => {
-      if (this.isMuted || this.currentRadIntensity <= 0.12) return;
-      // Імовірність клацання пропорційна рівню радіації
-      if (Math.random() < this.currentRadIntensity * 0.85) {
-        this.playGeigerTick();
-        // Подвійний імпульс при високому фоні
-        if (this.currentRadIntensity > 0.45 && Math.random() < 0.4) {
-          setTimeout(() => this.playGeigerTick(), 45);
-        }
-      }
-    }, 280);
-  }
-
-  public stopGeiger() {
-    if (this.geigerTimer) {
-      clearInterval(this.geigerTimer);
-      this.geigerTimer = null;
-    }
+    noise.stop(now + 0.15);
   }
 }
 

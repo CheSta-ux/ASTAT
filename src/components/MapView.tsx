@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import {
   MapPin,
   Tent,
@@ -133,14 +133,6 @@ export const MapView: React.FC<MapViewProps> = ({
     environment,
     zoom
   });
-
-  useEffect(() => {
-    const hasRadCondition = player.conditions.includes('radiation');
-    const sectorRad = isAtCamp ? 0 : currentSectorInfo.radHazard;
-    const effectiveRad = hasRadCondition ? Math.max(0.55, sectorRad) : sectorRad;
-    soundEngine.setRadiationLevel(effectiveRad);
-    return () => soundEngine.stopGeiger();
-  }, [player.conditions, isAtCamp, currentSectorInfo.radHazard]);
 
   const handleMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (hasMovedRef.current || expedition) return;
