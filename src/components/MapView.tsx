@@ -10,7 +10,8 @@ import {
   LocateFixed,
   Archive,
   ShieldAlert,
-  Clock
+  Clock,
+  User
 } from 'lucide-react';
 import type {
   Coordinates,
@@ -435,6 +436,72 @@ export const MapView: React.FC<MapViewProps> = ({
                   </div>
                   <span className="text-[8px] font-mono font-bold text-orange-200 bg-[#17100a]/90 px-1.5 py-0.5 rounded border border-orange-700/80 mt-1 shadow whitespace-nowrap">
                     БАЗА: {fc.ownerCallsign}
+                  </span>
+                </div>
+              );
+            })}
+
+            {/* Інші виживанці в межах 8 сусідніх секторів (радіус живого радара) */}
+            {nearbyPlayers.map((np) => {
+              const pWorld = latLngToWorldPixel(np.lat, np.lng, zoom);
+              const px = pWorld.x - cameraWorld.x + containerSize.width / 2;
+              const py = pWorld.y - cameraWorld.y + containerSize.height / 2;
+
+              if (px < -60 || px > containerSize.width + 60 || py < -60 || py > containerSize.height + 60) {
+                return null;
+              }
+
+              const isDowned = np.hp <= 0 || np.conditions.includes('unconscious');
+              const isZomb = np.conditions.includes('zombified');
+              // Невелике зміщення, якщо гравець стоїть у тому ж секторі (< 30м), щоб не перекривати «ВИ ТУТ»
+              const offsetX = np.distanceMeters < 30 ? 22 : 0;
+              const offsetY = np.distanceMeters < 30 ? -18 : 0;
+
+              return (
+                <div
+                  key={`player-${np.id}`}
+                  style={{
+                    position: 'absolute',
+                    left: px + offsetX,
+                    top: py + offsetY,
+                    transform: 'translate(-50%, -50%)',
+                    zIndex: 33
+                  }}
+                  className="pointer-events-none flex flex-col items-center justify-center"
+                >
+                  <div className="relative flex items-center justify-center">
+                    <div
+                      className={`absolute w-9 h-9 rounded-full border ${
+                        isDowned
+                          ? 'border-red-500 bg-red-500/25 animate-ping'
+                          : isZomb
+                          ? 'border-rose-500/80 bg-rose-500/15 animate-pulse'
+                          : 'border-sky-400/80 bg-sky-500/15 animate-pulse'
+                      }`}
+                    />
+                    <div
+                      className={`relative z-10 p-1.5 rounded-full bg-[#071117] border shadow-lg ${
+                        isDowned
+                          ? 'border-red-400 text-red-300'
+                          : isZomb
+                          ? 'border-rose-500 text-rose-300'
+                          : 'border-sky-400 text-sky-300'
+                      }`}
+                    >
+                      <User className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+
+                  <span
+                    className={`text-[8px] font-mono font-bold px-1.5 py-0.5 rounded border mt-0.5 shadow whitespace-nowrap ${
+                      isDowned
+                        ? 'text-red-200 bg-[#1f0a0a]/95 border-red-500'
+                        : isZomb
+                        ? 'text-rose-200 bg-[#1c0b10]/95 border-rose-600'
+                        : 'text-sky-200 bg-[#07131c]/95 border-sky-500/80'
+                    }`}
+                  >
+                    {isDowned ? `SOS: ${np.callsign}` : `${np.callsign} • ${np.distanceMeters}м`}
                   </span>
                 </div>
               );

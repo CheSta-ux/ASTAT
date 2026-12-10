@@ -150,7 +150,7 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
                 <span>Поруч ({nearbyPlayers.length}):</span>
               </span>
               <span className="text-slate-200 truncate font-mono">
-                {nearbyPlayers.map((p) => p.callsign).join(', ')}
+                {nearbyPlayers.map((p) => `${p.callsign} (${p.distanceMeters}м)`).join(', ')}
               </span>
             </div>
           )}
@@ -432,15 +432,15 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
               </>
             )}
 
-            {/* Інші активні виживанці в межах поточного сектора (< 50 м) */}
+            {/* Інші активні вцілілі в межах поточного сектора (< 50 м) */}
             {nearbyPlayers.length > 0 && (
               <div className="mt-3 p-2.5 rounded-lg bg-[#111f16] border border-emerald-600/70 space-y-2">
-                <div className="text-[10px] uppercase tracking-wider text-emerald-300 font-bold flex items-center justify-between">
+                <div className="text-[10px] uppercase tracking-wider text-sky-300 font-bold flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Виживанці в секторі ({nearbyPlayers.length})</span>
+                    <Users className="w-3.5 h-3.5 text-sky-400" />
+                    <span>Вцілілі поблизу ({nearbyPlayers.length})</span>
                   </span>
-                  <span className="text-[9px] text-emerald-400/80">&lt; 50м</span>
+                  <span className="text-[9px] text-sky-400/80">радар 3×3</span>
                 </div>
                 <div className="space-y-1.5">
                   {nearbyPlayers.map((np) => {

@@ -142,7 +142,7 @@ export interface NearbyPlayer {
   conditions: PlayerCondition[];
   lat: number;
   lng: number;
-  updatedAt: string;
+  distanceMeters: number;
 }
 
 export type QuestCategory = 'tutorial' | 'lore';

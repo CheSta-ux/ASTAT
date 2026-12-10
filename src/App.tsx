@@ -118,7 +118,7 @@ export default function App() {
     notify
   });
 
-  const { nearbyPlayers } = useSectorPlayers(userId, coords);
+  const { nearbyPlayers } = useSectorPlayers(userId, coords, hasCompletedOnboarding);
 
   const {
     ownStashes,
@@ -133,6 +133,7 @@ export default function App() {
   const currentOwnStash = getOwnStashAt(coords.lat, coords.lng);
   const currentForeignCamp = getForeignCampAt(coords.lat, coords.lng);
   const isUnconsciousState = player.hp <= 0 || player.conditions.includes('unconscious');
+  
 
   const {
     sectorSearches,
