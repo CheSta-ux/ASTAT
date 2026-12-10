@@ -103,154 +103,139 @@ const getProgressStages = (riskLevel: SearchEventChoice['riskLevel']) => {
   ];
 };
 
-const SearchScenarioIllustration: React.FC<{ scenarioId: string; biome: string }> = ({ scenarioId, biome }) => {
-  if (scenarioId === 'forest_buried_pack' || (biome === 'forest' && scenarioId !== 'forest_resin_hollow')) {
+const SearchScenarioIllustration: React.FC<{ scenario: SearchEventScenario }> = ({ scenario }) => {
+  const key = scenario.id || scenario.biome;
+
+  // 1. Ліс: Схрон під корінням
+  if (key === 'forest_buried_pack') {
     return (
-      <div className="relative h-28 w-full rounded-lg overflow-hidden border border-emerald-800/60 bg-[#07110b] flex items-end justify-between px-3.5 py-2">
-        <svg className="absolute inset-0 w-full h-full opacity-65" viewBox="0 0 360 112" fill="none">
-          <path d="M36 96 V18 M36 28 L18 46 M36 28 L54 46 M36 44 L14 66 M36 44 L58 66" stroke="#1e462c" strokeWidth="2.5" />
-          <path d="M312 96 V22 M312 32 L296 50 M312 32 L328 50 M312 48 L292 68 M312 48 L332 68" stroke="#1e462c" strokeWidth="2.5" />
-          <path d="M90 86 Q135 66 180 78 Q225 66 270 86" stroke="#34d399" strokeWidth="2" />
-          <path d="M125 76 L108 98 M152 75 L144 102 M208 75 L216 102 M235 76 L252 98" stroke="#286942" strokeWidth="2" />
-          <rect x="164" y="81" width="32" height="20" rx="4" fill="#132b1c" stroke="#f59e0b" strokeWidth="1.6" />
-          <line x1="172" y1="81" x2="172" y2="101" stroke="#f59e0b" strokeWidth="1.2" />
-          <line x1="188" y1="81" x2="188" y2="101" stroke="#f59e0b" strokeWidth="1.2" />
-          <line x1="142" y1="74" x2="218" y2="74" stroke="#f87171" strokeWidth="1" strokeDasharray="3 3" />
+      <div className="relative h-24 w-full rounded-lg overflow-hidden border border-emerald-800/60 bg-[#07110b] flex items-end justify-between px-3.5 py-2">
+        <svg className="absolute inset-0 w-full h-full opacity-70" viewBox="0 0 360 96" fill="none">
+          <path d="M36 84 V14 M36 24 L18 40 M36 24 L54 40 M36 38 L14 58 M36 38 L58 58" stroke="#1e462c" strokeWidth="2.5" />
+          <path d="M312 84 V18 M312 28 L296 44 M312 28 L328 44 M312 42 L292 60 M312 42 L332 60" stroke="#1e462c" strokeWidth="2.5" />
+          <path d="M90 74 Q135 56 180 68 Q225 56 270 74" stroke="#34d399" strokeWidth="2" />
+          <path d="M125 66 L108 86 M152 65 L144 90 M208 65 L216 90 M235 66 L252 86" stroke="#286942" strokeWidth="2" />
+          <rect x="164" y="69" width="32" height="18" rx="4" fill="#132b1c" stroke="#f59e0b" strokeWidth="1.6" />
+          <line x1="142" y1="63" x2="218" y2="63" stroke="#f87171" strokeWidth="1" strokeDasharray="3 3" />
         </svg>
-        <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-black/75 border border-emerald-700/70 text-emerald-300">
-          СХРОН // КОРІННЯ
-        </span>
-        <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-red-950/80 border border-red-700/70 text-red-300">
-          УВАГА: РОЗТЯЖКА
+        <span className="relative z-10 text-[9px] font-bold px-2 py-0.5 rounded bg-black/75 border border-emerald-700/70 text-emerald-300">
+          СХРОН ПІД КОРІННЯМ
         </span>
       </div>
     );
   }
 
-  if (scenarioId === 'forest_resin_hollow' || biome === 'forest') {
+  // 2. Ліс: Бурелом та стара стоянка
+  if (key === 'forest_resin_hollow' || scenario.biome === 'forest') {
     return (
-      <div className="relative h-28 w-full rounded-lg overflow-hidden border border-emerald-800/60 bg-[#07110b] flex items-end justify-between px-3.5 py-2">
-        <svg className="absolute inset-0 w-full h-full opacity-65" viewBox="0 0 360 112" fill="none">
-          <line x1="40" y1="92" x2="170" y2="54" stroke="#2d6a44" strokeWidth="5" strokeLinecap="round" />
-          <line x1="140" y1="88" x2="290" y2="64" stroke="#1e462c" strokeWidth="4" strokeLinecap="round" />
-          <circle cx="220" cy="86" r="14" stroke="#f59e0b" strokeWidth="1.5" strokeDasharray="4 3" />
-          <path d="M214 86 L226 86 M220 80 L220 92" stroke="#f59e0b" strokeWidth="1.5" />
-          <circle cx="95" cy="68" r="4" fill="#fbbf24" opacity="0.8" />
+      <div className="relative h-24 w-full rounded-lg overflow-hidden border border-emerald-800/60 bg-[#07110b] flex items-end justify-between px-3.5 py-2">
+        <svg className="absolute inset-0 w-full h-full opacity-70" viewBox="0 0 360 96" fill="none">
+          <line x1="40" y1="80" x2="170" y2="46" stroke="#2d6a44" strokeWidth="5" strokeLinecap="round" />
+          <line x1="140" y1="76" x2="290" y2="54" stroke="#1e462c" strokeWidth="4" strokeLinecap="round" />
+          <circle cx="220" cy="74" r="12" stroke="#f59e0b" strokeWidth="1.5" strokeDasharray="4 3" />
+          <circle cx="95" cy="58" r="4" fill="#fbbf24" opacity="0.8" />
         </svg>
-        <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-black/75 border border-emerald-700/70 text-emerald-300">
-          БУРЕЛОМ // СТОЯНКА
-        </span>
-        <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-amber-950/80 border border-amber-700/70 text-amber-300">
-          СЛІДИ ЖИВИЦІ
+        <span className="relative z-10 text-[9px] font-bold px-2 py-0.5 rounded bg-black/75 border border-emerald-700/70 text-emerald-300">
+          ЛІСОВИЙ БУРЕЛОМ
         </span>
       </div>
     );
   }
 
-  if (scenarioId === 'road_abandoned_vehicle' || biome === 'road') {
+  // 3. Дороги: Перекинутий фургон
+  if (key === 'road_abandoned_vehicle' || scenario.biome === 'road') {
     return (
-      <div className="relative h-28 w-full rounded-lg overflow-hidden border border-amber-800/60 bg-[#0d100e] flex items-end justify-between px-3.5 py-2">
-        <svg className="absolute inset-0 w-full h-full opacity-70" viewBox="0 0 360 112" fill="none">
-          <line x1="0" y1="94" x2="360" y2="94" stroke="#475569" strokeWidth="2" />
-          <line x1="15" y1="98" x2="345" y2="98" stroke="#64748b" strokeWidth="1" strokeDasharray="10 8" />
-          <g transform="rotate(-12 185 65)">
-            <rect x="115" y="42" width="110" height="44" rx="4" fill="#18221c" stroke="#f59e0b" strokeWidth="1.8" />
-            <path d="M225 52 H252 L262 68 V86 H225 Z" fill="#131b16" stroke="#94a3b8" strokeWidth="1.6" />
-            <circle cx="142" cy="88" r="9" fill="#090d0a" stroke="#cbd5e1" strokeWidth="2" />
-            <circle cx="242" cy="88" r="9" fill="#090d0a" stroke="#cbd5e1" strokeWidth="2" />
+      <div className="relative h-24 w-full rounded-lg overflow-hidden border border-amber-800/60 bg-[#0d100e] flex items-end justify-between px-3.5 py-2">
+        <svg className="absolute inset-0 w-full h-full opacity-75" viewBox="0 0 360 96" fill="none">
+          <line x1="0" y1="82" x2="360" y2="82" stroke="#475569" strokeWidth="2" />
+          <line x1="15" y1="86" x2="345" y2="86" stroke="#64748b" strokeWidth="1" strokeDasharray="10 8" />
+          <g transform="rotate(-12 185 55)">
+            <rect x="115" y="34" width="110" height="40" rx="4" fill="#18221c" stroke="#f59e0b" strokeWidth="1.8" />
+            <path d="M225 44 H252 L262 58 V74 H225 Z" fill="#131b16" stroke="#94a3b8" strokeWidth="1.6" />
+            <circle cx="142" cy="76" r="8" fill="#090d0a" stroke="#cbd5e1" strokeWidth="2" />
+            <circle cx="242" cy="76" r="8" fill="#090d0a" stroke="#cbd5e1" strokeWidth="2" />
           </g>
         </svg>
-        <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-black/75 border border-slate-600 text-slate-200">
-          КЮВЕТ // ВАНТАЖНИЙ ФУРГОН
-        </span>
-        <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-amber-950/80 border border-amber-700/70 text-amber-300">
-          ЗАДНІЙ ВІДСІК ВІДКРИТО
+        <span className="relative z-10 text-[9px] font-bold px-2 py-0.5 rounded bg-black/75 border border-slate-600 text-slate-200">
+          ВАНТАЖНИЙ ФУРГОН У КЮВЕТІ
         </span>
       </div>
     );
   }
 
-  if (scenarioId === 'urban_cellar_hatch' || biome === 'urban') {
+  // 4. Забудова та руїни: Льох під уламками
+  if (key === 'urban_cellar_hatch' || scenario.biome === 'urban') {
     return (
-      <div className="relative h-28 w-full rounded-lg overflow-hidden border border-slate-700/80 bg-[#0b0e10] flex items-end justify-between px-3.5 py-2">
-        <svg className="absolute inset-0 w-full h-full opacity-70" viewBox="0 0 360 112" fill="none">
-          <path d="M45 92 V32 L72 44 L95 28 L120 52 V92" stroke="#64748b" strokeWidth="2" />
-          <path d="M245 92 V42 L272 26 L300 48 L320 38 V92" stroke="#64748b" strokeWidth="2" />
-          <rect x="142" y="64" width="76" height="34" rx="2" fill="#06090b" stroke="#34d399" strokeWidth="1.8" />
-          <line x1="154" y1="72" x2="206" y2="72" stroke="#34d399" strokeWidth="1.4" />
-          <line x1="154" y1="80" x2="206" y2="80" stroke="#34d399" strokeWidth="1.4" />
-          <line x1="154" y1="88" x2="206" y2="88" stroke="#34d399" strokeWidth="1.4" />
-          <line x1="142" y1="64" x2="118" y2="42" stroke="#f59e0b" strokeWidth="2.5" />
+      <div className="relative h-24 w-full rounded-lg overflow-hidden border border-slate-700/80 bg-[#0b0e10] flex items-end justify-between px-3.5 py-2">
+        <svg className="absolute inset-0 w-full h-full opacity-75" viewBox="0 0 360 96" fill="none">
+          <path d="M45 82 V26 L72 36 L95 22 L120 44 V82" stroke="#64748b" strokeWidth="2" />
+          <path d="M245 82 V34 L272 20 L300 40 L320 30 V82" stroke="#64748b" strokeWidth="2" />
+          <rect x="142" y="54" width="76" height="30" rx="2" fill="#06090b" stroke="#34d399" strokeWidth="1.8" />
+          <line x1="154" y1="62" x2="206" y2="62" stroke="#34d399" strokeWidth="1.4" />
+          <line x1="154" y1="70" x2="206" y2="70" stroke="#34d399" strokeWidth="1.4" />
+          <line x1="154" y1="78" x2="206" y2="78" stroke="#34d399" strokeWidth="1.4" />
+          <line x1="142" y1="54" x2="118" y2="34" stroke="#f59e0b" strokeWidth="2.5" />
         </svg>
-        <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-black/75 border border-slate-600 text-slate-200">
-          РУЇНИ // ПІДЗЕМНИЙ ЛЬОХ
-        </span>
-        <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-700/70 text-emerald-300">
-          ВХІД У ПІДВАЛ
+        <span className="relative z-10 text-[9px] font-bold px-2 py-0.5 rounded bg-black/75 border border-slate-600 text-slate-200">
+          ЗАСИПАНИЙ ЛЬОХ
         </span>
       </div>
     );
   }
 
-  if (scenarioId === 'industrial_power_cabinet' || biome === 'industrial') {
+  // 5. Промзона: Силова розподільча шафа в цеху
+  if (key === 'industrial_power_cabinet' || scenario.biome === 'industrial') {
     return (
-      <div className="relative h-28 w-full rounded-lg overflow-hidden border border-cyan-800/60 bg-[#080e12] flex items-end justify-between px-3.5 py-2">
-        <svg className="absolute inset-0 w-full h-full opacity-75" viewBox="0 0 360 112" fill="none">
-          <rect x="135" y="16" width="90" height="80" rx="3" fill="#0d171e" stroke="#22d3ee" strokeWidth="1.8" />
-          <line x1="180" y1="16" x2="180" y2="96" stroke="#22d3ee" strokeWidth="1.2" />
-          <rect x="145" y="26" width="25" height="18" stroke="#34d399" strokeWidth="1.3" />
-          <rect x="145" y="52" width="25" height="28" stroke="#f59e0b" strokeWidth="1.3" />
-          <path d="M202 32 L193 52 H204 L196 74" stroke="#fbbf24" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M80 96 C95 72 115 72 135 72" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="4 3" />
-          <path d="M225 72 C245 72 265 72 280 96" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="4 3" />
+      <div className="relative h-24 w-full rounded-lg overflow-hidden border border-cyan-800/60 bg-[#080e12] flex items-end justify-between px-3.5 py-2">
+        <svg className="absolute inset-0 w-full h-full opacity-80" viewBox="0 0 360 96" fill="none">
+          <rect x="135" y="12" width="90" height="72" rx="3" fill="#0d171e" stroke="#22d3ee" strokeWidth="1.8" />
+          <line x1="180" y1="12" x2="180" y2="84" stroke="#22d3ee" strokeWidth="1.2" />
+          <rect x="145" y="20" width="25" height="16" stroke="#34d399" strokeWidth="1.3" />
+          <rect x="145" y="44" width="25" height="24" stroke="#f59e0b" strokeWidth="1.3" />
+          <path d="M202 26 L193 44 H204 L196 64" stroke="#fbbf24" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M80 84 C95 62 115 62 135 62" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="4 3" />
+          <path d="M225 62 C245 62 265 62 280 84" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="4 3" />
         </svg>
-        <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-black/75 border border-cyan-700/70 text-cyan-300">
-          ЦЕХ // СИЛОВИЙ ЩИТ 380V
-        </span>
-        <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-amber-950/80 border border-amber-700/70 text-amber-300">
-          ЗАЛИШКОВИЙ ЗАРЯД
+        <span className="relative z-10 text-[9px] font-bold px-2 py-0.5 rounded bg-black/75 border border-cyan-700/70 text-cyan-300">
+          СИЛОВА ЕЛЕКТРОШАФА
         </span>
       </div>
     );
   }
 
-  if (scenarioId === 'coast_washed_crate' || biome === 'coast') {
+  // 6. Берег / заплави: Герметичний контейнер в очереті
+  if (key === 'coast_washed_crate' || scenario.biome === 'coast') {
     return (
-      <div className="relative h-28 w-full rounded-lg overflow-hidden border border-teal-800/60 bg-[#071112] flex items-end justify-between px-3.5 py-2">
-        <svg className="absolute inset-0 w-full h-full opacity-70" viewBox="0 0 360 112" fill="none">
-          <path d="M0 74 Q45 66 90 74 T180 74 T270 74 T360 74" stroke="#22d3ee" strokeWidth="1.6" />
-          <path d="M0 86 Q45 78 90 86 T180 86 T270 86 T360 86" stroke="#0891b2" strokeWidth="1.4" />
-          <g transform="rotate(8 180 62)">
-            <rect x="152" y="46" width="56" height="30" rx="4" fill="#102629" stroke="#f59e0b" strokeWidth="1.8" />
-            <line x1="168" y1="46" x2="168" y2="76" stroke="#f59e0b" strokeWidth="1.2" />
-            <line x1="192" y1="46" x2="192" y2="76" stroke="#f59e0b" strokeWidth="1.2" />
+      <div className="relative h-24 w-full rounded-lg overflow-hidden border border-teal-800/60 bg-[#071112] flex items-end justify-between px-3.5 py-2">
+        <svg className="absolute inset-0 w-full h-full opacity-75" viewBox="0 0 360 96" fill="none">
+          <path d="M0 64 Q45 56 90 64 T180 64 T270 64 T360 64" stroke="#22d3ee" strokeWidth="1.6" />
+          <path d="M0 76 Q45 68 90 76 T180 76 T270 76 T360 76" stroke="#0891b2" strokeWidth="1.4" />
+          <g transform="rotate(8 180 54)">
+            <rect x="152" y="38" width="56" height="28" rx="4" fill="#102629" stroke="#f59e0b" strokeWidth="1.8" />
+            <line x1="168" y1="38" x2="168" y2="66" stroke="#f59e0b" strokeWidth="1.2" />
+            <line x1="192" y1="38" x2="192" y2="66" stroke="#f59e0b" strokeWidth="1.2" />
           </g>
-          <path d="M72 94 L66 44 M82 94 L86 48 M278 94 L274 42 M288 94 L294 50" stroke="#34d399" strokeWidth="1.6" />
+          <path d="M72 84 L66 36 M82 84 L86 40 M278 84 L274 34 M288 84 L294 42" stroke="#34d399" strokeWidth="1.6" />
         </svg>
-        <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-black/75 border border-teal-700/70 text-teal-300">
-          МІЛКОВОДДЯ // КОНТЕЙНЕР
-        </span>
-        <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-cyan-950/80 border border-cyan-700/70 text-cyan-300">
-          ГЕРМЕТИЧНИЙ КОРПУС
+        <span className="relative z-10 text-[9px] font-bold px-2 py-0.5 rounded bg-black/75 border border-teal-700/70 text-teal-300">
+          ГЕРМЕТИЧНИЙ КОНТЕЙНЕР
         </span>
       </div>
     );
   }
 
+  // 7. Поля та височини: Спостережний пост
   return (
-    <div className="relative h-28 w-full rounded-lg overflow-hidden border border-emerald-800/60 bg-[#09110c] flex items-end justify-between px-3.5 py-2">
-      <svg className="absolute inset-0 w-full h-full opacity-70" viewBox="0 0 360 112" fill="none">
-        <path d="M0 88 Q90 72 180 84 T360 80" stroke="#2d6a44" strokeWidth="2" />
-        <path d="M125 84 L145 54 H215 L235 84 Z" fill="#122117" stroke="#34d399" strokeWidth="1.8" />
-        <rect x="164" y="62" width="32" height="14" rx="2" fill="#09120c" stroke="#f59e0b" strokeWidth="1.5" />
-        <path d="M85 84 Q95 74 105 84 T125 84" stroke="#94a3b8" strokeWidth="1.2" />
-        <path d="M235 84 Q245 74 255 84 T275 84" stroke="#94a3b8" strokeWidth="1.2" />
+    <div className="relative h-24 w-full rounded-lg overflow-hidden border border-emerald-800/60 bg-[#09110c] flex items-end justify-between px-3.5 py-2">
+      <svg className="absolute inset-0 w-full h-full opacity-75" viewBox="0 0 360 96" fill="none">
+        <path d="M0 76 Q90 62 180 74 T360 70" stroke="#2d6a44" strokeWidth="2" />
+        <path d="M125 74 L145 46 H215 L235 74 Z" fill="#122117" stroke="#34d399" strokeWidth="1.8" />
+        <rect x="164" y="54" width="32" height="12" rx="2" fill="#09120c" stroke="#f59e0b" strokeWidth="1.5" />
+        <path d="M85 74 Q95 64 105 74 T125 74" stroke="#94a3b8" strokeWidth="1.2" />
+        <path d="M235 74 Q245 64 255 74 T275 74" stroke="#94a3b8" strokeWidth="1.2" />
       </svg>
-      <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-black/75 border border-emerald-700/70 text-emerald-300">
-        ПЕРИМЕТР // ПОЛЬОВИЙ ПОСТ
-      </span>
-      <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-amber-950/80 border border-amber-700/70 text-amber-300">
-        УКРІПЛЕНА ТОЧКА
+      <span className="relative z-10 text-[9px] font-bold px-2 py-0.5 rounded bg-black/75 border border-emerald-700/70 text-emerald-300">
+        СПОСТЕРЕЖНИЙ ПОСТ
       </span>
     </div>
   );
@@ -266,7 +251,7 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
   onClose,
   embedded = false
 }) => {
-  const { scenario, sectorName, sectorBiome, inProgress, resolved } = eventState;
+  const { scenario, sectorName, inProgress, resolved } = eventState;
   const specMeta = SPEC_LABELS[specialization];
   const hasMoreAttempts = typeof searchesLeft === 'number' && searchesLeft > 0;
 
@@ -335,8 +320,8 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
           </button>
         </div>
 
-        {/* Тактична ілюстрація локації обшуку */}
-        <SearchScenarioIllustration scenarioId={scenario.id} biome={sectorBiome} />
+        {/* Тактична ілюстрація конкретної події обшуку */}
+        <SearchScenarioIllustration scenario={scenario} />
 
         {/* Опис ситуації */}
         <div className="bg-[#121d16] border-l-2 border-emerald-500 p-3 rounded-r-lg text-xs sm:text-[13px] text-[#bfd1c3] leading-relaxed">
