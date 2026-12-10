@@ -150,6 +150,20 @@ export const MapAtmosphereAndFog: React.FC<MapAtmosphereAndFogProps> = ({
         }}
         className="pointer-events-none z-10 opacity-95"
       />
+      
+      {/* Обертовий тактичний промінь сканера в межах радіуса живого огляду */}
+      <div
+        style={{
+          position: 'absolute',
+          left: playerScreen.x - liveRadarRadius,
+          top: playerScreen.y - liveRadarRadius,
+          width: liveRadarRadius * 2,
+          height: liveRadarRadius * 2,
+          background:
+            'conic-gradient(from 0deg, rgba(52, 211, 153, 0.16) 0deg, rgba(52, 211, 153, 0.03) 42deg, transparent 75deg)'
+        }}
+        className="pointer-events-none z-[11] rounded-full border border-emerald-500/20 animate-[spin_9s_linear_infinite]"
+      />
     </>
   );
 };

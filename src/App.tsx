@@ -17,6 +17,7 @@ import { INITIAL_AWAKENING_INVENTORY } from './constants/lootDictionary';
 
 import { HeaderHUD } from './components/HeaderHUD';
 import { MapView } from './components/MapView';
+import { BiometricOverlay } from './components/BiometricOverlay';
 import { InventoryView } from './components/InventoryView';
 import { RadioView } from './components/RadioView';
 import { ProfileView } from './components/ProfileView';
@@ -247,6 +248,7 @@ export default function App() {
       </div>
 
       <HeaderHUD player={player} environment={worldEnvironment} />
+      <BiometricOverlay player={player} />
 
       {/* Банер маршу в дорозі поза вкладкою карти */}
       {expedition && activeTab !== 'map' && (
