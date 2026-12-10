@@ -14,7 +14,8 @@ import {
   Clock,
   Loader2,
   XCircle,
-  ScrollText
+  ScrollText,
+  X
 } from 'lucide-react';
 import type { InventoryItem, Specialization } from '../types/game';
 import type { SearchEventChoice, SearchEventScenario } from '../constants/searchEvents';
@@ -103,22 +104,17 @@ const getProgressStages = (riskLevel: SearchEventChoice['riskLevel']) => {
 };
 
 const SearchScenarioIllustration: React.FC<{ scenarioId: string; biome: string }> = ({ scenarioId, biome }) => {
-  // 1. Ліс: Схрон під корінням або бурелом
   if (scenarioId === 'forest_buried_pack' || (biome === 'forest' && scenarioId !== 'forest_resin_hollow')) {
     return (
       <div className="relative h-28 w-full rounded-lg overflow-hidden border border-emerald-800/60 bg-[#07110b] flex items-end justify-between px-3.5 py-2">
         <svg className="absolute inset-0 w-full h-full opacity-65" viewBox="0 0 360 112" fill="none">
-          {/* Силуети сосен */}
           <path d="M36 96 V18 M36 28 L18 46 M36 28 L54 46 M36 44 L14 66 M36 44 L58 66" stroke="#1e462c" strokeWidth="2.5" />
           <path d="M312 96 V22 M312 32 L296 50 M312 32 L328 50 M312 48 L292 68 M312 48 L332 68" stroke="#1e462c" strokeWidth="2.5" />
-          {/* Коріння та підземна ніша зі схроном */}
           <path d="M90 86 Q135 66 180 78 Q225 66 270 86" stroke="#34d399" strokeWidth="2" />
           <path d="M125 76 L108 98 M152 75 L144 102 M208 75 L216 102 M235 76 L252 98" stroke="#286942" strokeWidth="2" />
-          {/* Рюкзак у ямі */}
           <rect x="164" y="81" width="32" height="20" rx="4" fill="#132b1c" stroke="#f59e0b" strokeWidth="1.6" />
           <line x1="172" y1="81" x2="172" y2="101" stroke="#f59e0b" strokeWidth="1.2" />
           <line x1="188" y1="81" x2="188" y2="101" stroke="#f59e0b" strokeWidth="1.2" />
-          {/* Розтяжка */}
           <line x1="142" y1="74" x2="218" y2="74" stroke="#f87171" strokeWidth="1" strokeDasharray="3 3" />
         </svg>
         <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-black/75 border border-emerald-700/70 text-emerald-300">
@@ -131,14 +127,12 @@ const SearchScenarioIllustration: React.FC<{ scenarioId: string; biome: string }
     );
   }
 
-  // 2. Ліс: Бурелом та стара стоянка
   if (scenarioId === 'forest_resin_hollow' || biome === 'forest') {
     return (
       <div className="relative h-28 w-full rounded-lg overflow-hidden border border-emerald-800/60 bg-[#07110b] flex items-end justify-between px-3.5 py-2">
         <svg className="absolute inset-0 w-full h-full opacity-65" viewBox="0 0 360 112" fill="none">
           <line x1="40" y1="92" x2="170" y2="54" stroke="#2d6a44" strokeWidth="5" strokeLinecap="round" />
           <line x1="140" y1="88" x2="290" y2="64" stroke="#1e462c" strokeWidth="4" strokeLinecap="round" />
-          {/* Згасле вогнище */}
           <circle cx="220" cy="86" r="14" stroke="#f59e0b" strokeWidth="1.5" strokeDasharray="4 3" />
           <path d="M214 86 L226 86 M220 80 L220 92" stroke="#f59e0b" strokeWidth="1.5" />
           <circle cx="95" cy="68" r="4" fill="#fbbf24" opacity="0.8" />
@@ -153,15 +147,12 @@ const SearchScenarioIllustration: React.FC<{ scenarioId: string; biome: string }
     );
   }
 
-  // 3. Дороги: Перекинутий фургон
   if (scenarioId === 'road_abandoned_vehicle' || biome === 'road') {
     return (
       <div className="relative h-28 w-full rounded-lg overflow-hidden border border-amber-800/60 bg-[#0d100e] flex items-end justify-between px-3.5 py-2">
         <svg className="absolute inset-0 w-full h-full opacity-70" viewBox="0 0 360 112" fill="none">
-          {/* Дорожнє полотно */}
           <line x1="0" y1="94" x2="360" y2="94" stroke="#475569" strokeWidth="2" />
           <line x1="15" y1="98" x2="345" y2="98" stroke="#64748b" strokeWidth="1" strokeDasharray="10 8" />
-          {/* Нахилений кузов фургона */}
           <g transform="rotate(-12 185 65)">
             <rect x="115" y="42" width="110" height="44" rx="4" fill="#18221c" stroke="#f59e0b" strokeWidth="1.8" />
             <path d="M225 52 H252 L262 68 V86 H225 Z" fill="#131b16" stroke="#94a3b8" strokeWidth="1.6" />
@@ -179,20 +170,16 @@ const SearchScenarioIllustration: React.FC<{ scenarioId: string; biome: string }
     );
   }
 
-  // 4. Забудова та руїни: Льох під уламками
   if (scenarioId === 'urban_cellar_hatch' || biome === 'urban') {
     return (
       <div className="relative h-28 w-full rounded-lg overflow-hidden border border-slate-700/80 bg-[#0b0e10] flex items-end justify-between px-3.5 py-2">
         <svg className="absolute inset-0 w-full h-full opacity-70" viewBox="0 0 360 112" fill="none">
-          {/* Зруйновані стіни */}
           <path d="M45 92 V32 L72 44 L95 28 L120 52 V92" stroke="#64748b" strokeWidth="2" />
           <path d="M245 92 V42 L272 26 L300 48 L320 38 V92" stroke="#64748b" strokeWidth="2" />
-          {/* Спуск у льох */}
           <rect x="142" y="64" width="76" height="34" rx="2" fill="#06090b" stroke="#34d399" strokeWidth="1.8" />
           <line x1="154" y1="72" x2="206" y2="72" stroke="#34d399" strokeWidth="1.4" />
           <line x1="154" y1="80" x2="206" y2="80" stroke="#34d399" strokeWidth="1.4" />
           <line x1="154" y1="88" x2="206" y2="88" stroke="#34d399" strokeWidth="1.4" />
-          {/* Відкинута ляда */}
           <line x1="142" y1="64" x2="118" y2="42" stroke="#f59e0b" strokeWidth="2.5" />
         </svg>
         <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-black/75 border border-slate-600 text-slate-200">
@@ -205,20 +192,15 @@ const SearchScenarioIllustration: React.FC<{ scenarioId: string; biome: string }
     );
   }
 
-  // 5. Промзона: Силова розподільча шафа
   if (scenarioId === 'industrial_power_cabinet' || biome === 'industrial') {
     return (
       <div className="relative h-28 w-full rounded-lg overflow-hidden border border-cyan-800/60 bg-[#080e12] flex items-end justify-between px-3.5 py-2">
         <svg className="absolute inset-0 w-full h-full opacity-75" viewBox="0 0 360 112" fill="none">
-          {/* Корпус електрошафи */}
           <rect x="135" y="16" width="90" height="80" rx="3" fill="#0d171e" stroke="#22d3ee" strokeWidth="1.8" />
           <line x1="180" y1="16" x2="180" y2="96" stroke="#22d3ee" strokeWidth="1.2" />
-          {/* Схеми та шини всередині */}
           <rect x="145" y="26" width="25" height="18" stroke="#34d399" strokeWidth="1.3" />
           <rect x="145" y="52" width="25" height="28" stroke="#f59e0b" strokeWidth="1.3" />
-          {/* Блискавка високої напруги */}
           <path d="M202 32 L193 52 H204 L196 74" stroke="#fbbf24" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          {/* Кабелі */}
           <path d="M80 96 C95 72 115 72 135 72" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="4 3" />
           <path d="M225 72 C245 72 265 72 280 96" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="4 3" />
         </svg>
@@ -232,21 +214,17 @@ const SearchScenarioIllustration: React.FC<{ scenarioId: string; biome: string }
     );
   }
 
-  // 6. Берег / заплави: Контейнер в очереті
   if (scenarioId === 'coast_washed_crate' || biome === 'coast') {
     return (
       <div className="relative h-28 w-full rounded-lg overflow-hidden border border-teal-800/60 bg-[#071112] flex items-end justify-between px-3.5 py-2">
         <svg className="absolute inset-0 w-full h-full opacity-70" viewBox="0 0 360 112" fill="none">
-          {/* Хвилі води */}
           <path d="M0 74 Q45 66 90 74 T180 74 T270 74 T360 74" stroke="#22d3ee" strokeWidth="1.6" />
           <path d="M0 86 Q45 78 90 86 T180 86 T270 86 T360 86" stroke="#0891b2" strokeWidth="1.4" />
-          {/* Герметичний контейнер */}
           <g transform="rotate(8 180 62)">
             <rect x="152" y="46" width="56" height="30" rx="4" fill="#102629" stroke="#f59e0b" strokeWidth="1.8" />
             <line x1="168" y1="46" x2="168" y2="76" stroke="#f59e0b" strokeWidth="1.2" />
             <line x1="192" y1="46" x2="192" y2="76" stroke="#f59e0b" strokeWidth="1.2" />
           </g>
-          {/* Очерет */}
           <path d="M72 94 L66 44 M82 94 L86 48 M278 94 L274 42 M288 94 L294 50" stroke="#34d399" strokeWidth="1.6" />
         </svg>
         <span className="relative z-10 text-[9.5px] font-bold px-2 py-0.5 rounded bg-black/75 border border-teal-700/70 text-teal-300">
@@ -259,15 +237,12 @@ const SearchScenarioIllustration: React.FC<{ scenarioId: string; biome: string }
     );
   }
 
-  // 7. Поля та височини: Спостережний пост
   return (
     <div className="relative h-28 w-full rounded-lg overflow-hidden border border-emerald-800/60 bg-[#09110c] flex items-end justify-between px-3.5 py-2">
       <svg className="absolute inset-0 w-full h-full opacity-70" viewBox="0 0 360 112" fill="none">
         <path d="M0 88 Q90 72 180 84 T360 80" stroke="#2d6a44" strokeWidth="2" />
-        {/* Бліндаж / укріплення */}
         <path d="M125 84 L145 54 H215 L235 84 Z" fill="#122117" stroke="#34d399" strokeWidth="1.8" />
         <rect x="164" y="62" width="32" height="14" rx="2" fill="#09120c" stroke="#f59e0b" strokeWidth="1.5" />
-        {/* Колючий дріт */}
         <path d="M85 84 Q95 74 105 84 T125 84" stroke="#94a3b8" strokeWidth="1.2" />
         <path d="M235 84 Q245 74 255 84 T275 84" stroke="#94a3b8" strokeWidth="1.2" />
       </svg>
@@ -318,24 +293,46 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
       })()
     : null;
 
+  const handleDismissModal = () => {
+    if (inProgress && onCancelSearch) {
+      onCancelSearch();
+    } else {
+      onClose();
+    }
+  };
+
   return (
     <div
+      onClick={handleDismissModal}
       className={`${
         embedded ? 'absolute inset-0' : 'fixed inset-0'
       } z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 font-mono animate-in fade-in duration-200`}
     >
-      <div className="bg-[#0d1510] border-2 border-[#2e5739] rounded-xl max-w-lg w-full p-4 sm:p-5 shadow-[0_0_40px_rgba(0,0,0,0.9)] space-y-4 max-h-[90dvh] overflow-y-auto">
-        {/* Заголовок події */}
-        <div className="border-b border-[#1f3626] pb-3">
-          <div className="flex items-center justify-between gap-2 text-[10px] uppercase tracking-widest text-emerald-400 font-bold">
-            <span className="flex items-center gap-1.5">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-[#0d1510] border-2 border-[#2e5739] rounded-xl max-w-lg w-full p-4 sm:p-5 shadow-[0_0_40px_rgba(0,0,0,0.9)] space-y-4 max-h-[90dvh] overflow-y-auto"
+      >
+        {/* Заголовок події з кнопкою закриття */}
+        <div className="border-b border-[#1f3626] pb-3 flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-emerald-400 font-bold">
               <Eye className="w-3.5 h-3.5 shrink-0" />
-              <span>РОЗВІДКА СЕКТОРА // {sectorName}</span>
-            </span>
+              <span className="truncate">РОЗВІДКА СЕКТОРА // {sectorName}</span>
+            </div>
+            <h3 className="text-base sm:text-lg font-bold text-slate-100 mt-1">
+              {scenario.title}
+            </h3>
           </div>
-          <h3 className="text-base sm:text-lg font-bold text-slate-100 mt-1">
-            {scenario.title}
-          </h3>
+
+          <button
+            type="button"
+            onClick={handleDismissModal}
+            title={inProgress ? 'Перервати обшук' : 'Закрити'}
+            aria-label="Закрити вікно розвідки"
+            className="text-[#7a9e85] hover:text-white p-1.5 rounded-lg hover:bg-[#16271c] border border-transparent hover:border-[#2e5739] transition shrink-0 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
         {/* Тактична ілюстрація локації обшуку */}
@@ -419,7 +416,6 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
                 Обрана тактика: <b className="text-slate-100">{inProgress.choice.label}</b>
               </div>
 
-              {/* Прогрес-бар */}
               <div className="w-full bg-[#132117] h-2.5 rounded-full overflow-hidden border border-[#284a32] p-0.5">
                 <div
                   className="bg-emerald-400 h-full rounded-full transition-all duration-200 shadow-[0_0_10px_rgba(52,211,153,0.75)]"
@@ -479,7 +475,6 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
                 {resolved.narrative}
               </p>
 
-              {/* Деталі нагороди або шкоди */}
               <div className="pt-2 border-t border-white/10 space-y-2 text-xs">
                 {resolved.foundItem && (
                   <div className="flex items-center gap-2 text-emerald-300 font-bold">
