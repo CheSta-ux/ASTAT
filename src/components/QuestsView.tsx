@@ -468,4 +468,4 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
       </div>
     </div>
   );
-};
+}; 
