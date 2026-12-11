@@ -13,7 +13,7 @@ interface MapAtmosphereAndFogProps {
   zoom: number;
 }
 
-export const MapAtmosphereAndFog: React.FC<MapAtmosphereAndFogProps> = ({
+export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
   environment,
   containerSize,
   cameraWorld,
@@ -166,4 +166,4 @@ export const MapAtmosphereAndFog: React.FC<MapAtmosphereAndFogProps> = ({
       />
     </>
   );
-};
+});

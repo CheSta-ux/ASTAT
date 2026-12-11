@@ -3,6 +3,7 @@ import type { Coordinates, ExpeditionState, InventoryItem, OtherPlayerCamp, Play
 import { getSearchEventForBiome } from '../constants/searchEvents';
 import type { SearchEventChoice } from '../constants/searchEvents';
 import type { ActiveSearchEventState } from '../components/SearchEventModal';
+import type { AcquiredLootPayload } from '../components/LootAcquiredPopup';
 import { calculateHaversineDistanceMeters } from '../utils/coordinates';
 import { createSectorData } from '../utils/sectorGenerator';
 import { detectGridWater, getCachedSectorTerrain } from '../utils/waterDetectorService';
@@ -28,6 +29,7 @@ interface UseSectorSearchProps {
   isUnconscious: boolean;
   setActiveTab: React.Dispatch<React.SetStateAction<TabType>>;
   onSearchCompleted?: () => void;
+  onLootPopup?: (payload: AcquiredLootPayload) => void;
   getForeignCampAt: (lat: number, lng: number) => OtherPlayerCamp | null;
   tryLootForeignStashAt: (lat: number, lng: number, chance?: number) => Promise<ForeignStashLootResult | null>;
   syncGameState: (
@@ -48,6 +50,7 @@ export function useSectorSearch({
   isUnconscious,
   setActiveTab,
   onSearchCompleted,
+  onLootPopup,
   getForeignCampAt,
   tryLootForeignStashAt,
   syncGameState,
@@ -252,7 +255,7 @@ export function useSectorSearch({
         if (foundItem.id === 'microchip') {
           const rawChips = foundItem.count || 1;
           if (isZombified && Math.random() >= 0.2) {
-            notify('💀 Знайдено пошкоджену мікросхему — через клеймо «Зомбований» (-80%) плата непридатна!', 'warn');
+            notify('💀 Знайдено пошкоджену схему — через клеймо «Зомбований» (-80%) деталь непридатна!', 'warn');
           } else {
             chipsFound = isZombified ? Math.max(1, Math.floor(rawChips * 0.2)) : rawChips;
             nextPlayer.astatCoins += chipsFound;
@@ -348,6 +351,34 @@ export function useSectorSearch({
           }
         });
 
+        // Візуальний попап усіх знайдених предметів та схем
+        const popupItems: InventoryItem[] = [];
+        if (foundItem.id !== 'microchip') {
+          popupItems.push(foundItem);
+        }
+        if (foundClueItem) {
+          popupItems.push({
+            id: foundClueItem.id,
+            name: foundClueItem.name,
+            type: foundClueItem.type,
+            count: 1,
+            value: foundClueItem.value,
+            desc: foundClueItem.desc
+          });
+        }
+        if (foreignLoot?.takenItem) {
+          popupItems.push(foreignLoot.takenItem);
+        }
+        const totalChipsGained = chipsFound + (foreignLoot?.takenCoins || 0);
+
+        if (popupItems.length > 0 || totalChipsGained > 0) {
+          onLootPopup?.({
+            items: popupItems,
+            chips: totalChipsGained,
+            clueText: foundClueItem?.fullText
+          });
+        }
+
         if (foundClueItem) {
           notify(`📜 Знайдено зачіпку: «${foundClueItem.name}»!`, 'success');
         } else if (foreignLoot) {
@@ -355,7 +386,7 @@ export function useSectorSearch({
         } else if (foundItem.id !== 'microchip') {
           notify(`🎒 Знайдено: ${foundItem.name} (+${foundItem.count || 1})`, 'success');
         } else if (chipsFound > 0) {
-          notify(`📟 Знайдено мікросхем: +${chipsFound} шт.!`, 'success');
+          notify(`📟 Знайдено схем: +${chipsFound} шт.!`, 'success');
         }
 
         onSearchCompleted?.();
@@ -379,6 +410,7 @@ export function useSectorSearch({
       inventory,
       coords,
       onSearchCompleted,
+      onLootPopup,
       tryLootForeignStashAt,
       setPlayer,
       setInventory,
@@ -412,17 +444,18 @@ export function useSectorSearch({
     return () => clearInterval(timer);
   }, [activeSearchEvent]);
 
-  // Вибір тактики запускає процес обшуку з таймером
+  // Вибір тактики запускає процес обшуку з таймером (15 / 20 / 10 с)
   const handleResolveSearchChoice = useCallback(
     async (choice: SearchEventChoice) => {
       if (!activeSearchEvent || activeSearchEvent.resolved || activeSearchEvent.inProgress) return;
 
-      let durationSec = 20;
-      if (choice.riskLevel === 'high') durationSec = 32;
-      else if (choice.riskLevel === 'class') durationSec = 14;
+      let durationSec = 15;
+      if (choice.riskLevel === 'high') durationSec = 20;
+      else if (choice.riskLevel === 'class') durationSec = 10;
+      else durationSec = 15;
 
       if (player.specialization === 'scout' && choice.riskLevel !== 'class') {
-        durationSec = Math.max(10, Math.round(durationSec * 0.8));
+        durationSec = Math.max(3, Number((durationSec * 0.85).toFixed(1)));
       }
 
       const now = Date.now();

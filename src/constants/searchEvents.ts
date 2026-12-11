@@ -230,7 +230,7 @@ export const SEARCH_EVENT_SCENARIOS: SearchEventScenario[] = [
     biome: 'industrial',
     title: 'Силова розподільча шафа в цеху',
     situation:
-      'У кутку напівзруйнованого цеху стоїть важка металева електрошафа зі збитим індикатором. Всередині видно плати, мідні шини та запобіжники, але ізоляція місцями обвуглена.',
+      'У кутку напівзруйнованого цеху стоїть важка металева електрошафа зі збитим індикатором. Всередині видно  схеми, мідні шини та запобіжники, але ізоляція місцями обвуглена.',
     choices: [
       {
         id: 'outer_shelves',
@@ -247,7 +247,7 @@ export const SEARCH_EVENT_SCENARIOS: SearchEventScenario[] = [
       },
       {
         id: 'rip_panels',
-        label: 'Вирвати плати з силового блоку',
+        label: 'Вирвати  схеми з силового блоку',
         sublabel: 'Високий шанс мікросхем • Ризик розряду/травми',
         riskLevel: 'high',
         lootChance: 0.88,
@@ -255,14 +255,14 @@ export const SEARCH_EVENT_SCENARIOS: SearchEventScenario[] = [
         trapChance: 0.38,
         trapDamage: 20,
         preferredLootIds: ['microchip', 'copper_wire', 'fuse', 'lead_plate', 'batteries'],
-        successNarrative: 'Вам вдалося витягти цілий блок із кремнієвими платами та мідними контактами!',
-        emptyNarrative: 'Усі плати всередині виявилися вигорілими вщент.',
+        successNarrative: 'Вам вдалося витягти цілий блок із кремнієвими схемами та мідними контактами!',
+        emptyNarrative: 'Усі схеми всередині виявилися вигорілими вщент.',
         trapNarrative: 'Залишковий заряд конденсатора вдарив по руках, а гострий кожух розрізав долоню!'
       },
       {
         id: 'engineer_discharge',
         label: 'Розрядити контур і акуратно демонтувати вузли',
-        sublabel: 'Навичка Техніка • Максимальний вихід плат',
+        sublabel: 'Навичка Техніка • Максимальний вихід схем',
         riskLevel: 'class',
         requiredSpec: 'engineer',
         lootChance: 0.94,

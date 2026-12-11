@@ -164,7 +164,7 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
               <Archive className="w-4 h-4 shrink-0" />
               <span>
                 Забрати свій схрон ({currentOwnStash.items.reduce((s, i) => s + i.count, 0)} речей
-                {currentOwnStash.coins > 0 ? ` + ${currentOwnStash.coins} плат` : ''})
+                {currentOwnStash.coins > 0 ? ` + ${currentOwnStash.coins} схем` : ''})
               </span>
             </button>
           )}
@@ -204,7 +204,7 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
                   !hasCampfire
                     ? 'Потрібне створене Багаття'
                     : hasCamp
-                    ? `Перенести табір (${relocateCampCost} плат + 1 багаття)`
+                    ? `Перенести табір (${relocateCampCost} схем + 1 багаття)`
                     : 'Розбити табір (1 багаття)'
                 }
                 className="py-2 px-2 bg-[#16271c] hover:bg-[#203828] disabled:bg-[#121c15] disabled:text-[#455749] border border-[#2a4732] disabled:border-[#1d2920] text-emerald-300 font-semibold text-xs rounded flex items-center justify-center gap-1.5 active:scale-95 transition"
@@ -374,7 +374,7 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
                 <Archive className="w-4 h-4 shrink-0" />
                 <span>
                   Забрати свій схрон ({currentOwnStash.items.reduce((s, i) => s + i.count, 0)} речей
-                  {currentOwnStash.coins > 0 ? ` + ${currentOwnStash.coins} плат` : ''})
+                  {currentOwnStash.coins > 0 ? ` + ${currentOwnStash.coins} схем` : ''})
                 </span>
               </button>
             )}
@@ -420,7 +420,7 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
                   ) : hasCamp ? (
                     <>
                       <Tent className="w-3.5 h-3.5 shrink-0" />
-                      <span>Перенести табір ({relocateCampCost} плат + 1 багаття)</span>
+                      <span>Перенести табір ({relocateCampCost} схем + 1 багаття)</span>
                     </>
                   ) : (
                     <>

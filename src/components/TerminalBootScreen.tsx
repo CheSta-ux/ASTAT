@@ -38,7 +38,7 @@ export const TerminalBootScreen: React.FC<TerminalBootScreenProps> = ({
   const bootSteps: BootLogStep[] = [
     { text: 'ASTAT-BIOS v2.8 (C) 2026 TACTICAL SYSTEMS CORP.', delay: 250 },
     { text: 'ПЕРЕВІРКА ЦІЛІСНОСТІ СЕГМЕНТІВ ПАМʼЯТІ: 64MB ROM... [OK]', delay: 1100 },
-    { text: 'ІНІЦІАЛІЗАЦІЯ ШИНИ ДАНИХ КРЕМНІЄВИХ ПЛАТ ЛОГІКИ... [АКТИВНО]', delay: 2000 },
+    { text: 'ІНІЦІАЛІЗАЦІЯ ШИНИ ДАНИХ КРЕМНІЄВИХ СХЕМ ЛОГІКИ... [АКТИВНО]', delay: 2000 },
     { text: `ІДЕНТИФІКАЦІЯ ОПЕРАТОРА: "${callsign.toUpperCase()}" [ПРОФІЛЬ ПІДТВЕРДЖЕНО]`, delay: 3000, highlight: true },
     { text: `КЛАС СПЕЦІАЛІЗАЦІЇ: ${roleTitleMap[specialization]}`, delay: 4100 },
 

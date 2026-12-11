@@ -528,7 +528,7 @@ export function usePlayerActions({
     notify(
       isFirstCamp
         ? `⛺ Перший базовий табір розбито на GPS: ${coords.lat.toFixed(5)}° N! (-1 Багаття)`
-        : `🔥 Табір перенесено на нові GPS: ${coords.lat.toFixed(5)}° N! (-1 Багаття, -${relocateCost} плат)`,
+        : `🔥 Табір перенесено на нові GPS: ${coords.lat.toFixed(5)}° N! (-1 Багаття, -${relocateCost} схем)`,
       'success'
     );
 

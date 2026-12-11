@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   ClipboardList,
   Compass,
@@ -12,7 +12,8 @@ import {
   MapPin,
   Copy,
   Check,
-  Navigation
+  Navigation,
+  Lock
 } from 'lucide-react';
 import type { PlayerQuestsMap, QuestCategory, RevealedLoreTarget } from '../types/game';
 import { GAME_QUESTS } from '../constants/quests';
@@ -58,11 +59,7 @@ const LoreQuestVisual: React.FC<{ questId: string; imageUrl?: string }> = ({ que
       return (
         <div className="relative h-28 w-full rounded-lg overflow-hidden border border-amber-800/50 bg-[#080e0c] flex items-center justify-between px-4">
           <svg className="absolute inset-0 w-full h-full opacity-40" viewBox="0 0 320 110" fill="none">
-            <path
-              d="M0 55 Q40 20 80 55 T160 55 T240 55 T320 55"
-              stroke="#34d399"
-              strokeWidth="1.8"
-            />
+            <path d="M0 55 Q40 20 80 55 T160 55 T240 55 T320 55" stroke="#34d399" strokeWidth="1.8" />
             <path
               d="M0 55 Q40 85 80 55 T160 55 T240 55 T320 55"
               stroke="#f59e0b"
@@ -123,11 +120,25 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
   onClaimReward,
   onLocateTarget
 }) => {
-  const [activeCategory, setActiveCategory] = useState<QuestCategory>('tutorial');
+  const tutorialQuests = useMemo(() => GAME_QUESTS.filter((q) => q.category === 'tutorial'), []);
+  const loreQuests = useMemo(() => GAME_QUESTS.filter((q) => q.category === 'lore'), []);
+
+  // Коли всі навчальні квести виконані та нагороди забрані — вкладка «Навчальні» зникає назавжди
+  const allTutorialsClaimed = useMemo(
+    () => tutorialQuests.length > 0 && tutorialQuests.every((q) => Boolean(questsState[q.id]?.claimed)),
+    [tutorialQuests, questsState]
+  );
+
+  const [activeCategory, setActiveCategory] = useState<QuestCategory>(() =>
+    allTutorialsClaimed ? 'lore' : 'tutorial'
+  );
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const tutorialQuests = GAME_QUESTS.filter((q) => q.category === 'tutorial');
-  const loreQuests = GAME_QUESTS.filter((q) => q.category === 'lore');
+  useEffect(() => {
+    if (allTutorialsClaimed && activeCategory === 'tutorial') {
+      setActiveCategory('lore');
+    }
+  }, [allTutorialsClaimed, activeCategory]);
 
   const tutorialReadyCount = tutorialQuests.filter(
     (q) => questsState[q.id]?.completed && !questsState[q.id]?.claimed
@@ -136,7 +147,17 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
     (q) => questsState[q.id]?.completed && !questsState[q.id]?.claimed
   ).length;
 
-  const displayedQuests = activeCategory === 'tutorial' ? tutorialQuests : loreQuests;
+  // Навчальні квести сортуємо: спочатку активні/незавершені, а всі завершені (claimed) — компактно в кінці списку
+  const sortedTutorialQuests = useMemo(() => {
+    return [...tutorialQuests].sort((a, b) => {
+      const aClaimed = Boolean(questsState[a.id]?.claimed);
+      const bClaimed = Boolean(questsState[b.id]?.claimed);
+      if (aClaimed !== bClaimed) return aClaimed ? 1 : -1;
+      return a.order - b.order;
+    });
+  }, [tutorialQuests, questsState]);
+
+  const displayedQuests = activeCategory === 'tutorial' && !allTutorialsClaimed ? sortedTutorialQuests : loreQuests;
 
   const handleCopyCoords = (questId: string, lat: number, lng: number) => {
     navigator.clipboard.writeText(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
@@ -154,65 +175,103 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
             <span>Журнал директив та протоколів</span>
           </h2>
           <p className="text-xs text-[#88a38f] mt-0.5">
-            Виконуйте базові протоколи виживання та розкривайте таємниці ізотопу Астат-211
+            {allTutorialsClaimed
+              ? 'Базовий вишкіл завершено • Активні глобальні директиви Астату-211'
+              : 'Виконуйте базові протоколи виживання та розкривайте таємниці ізотопу Астат-211'}
           </p>
         </div>
 
-        {/* Перемикач категорій */}
-        <div className="grid grid-cols-2 sm:flex bg-[#0a110c] border border-[#1f3024] p-1 rounded-lg shrink-0 gap-1">
-          <button
-            type="button"
-            onClick={() => setActiveCategory('tutorial')}
-            className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-              activeCategory === 'tutorial'
-                ? 'bg-[#1b3623] text-emerald-200 border border-emerald-500/60 shadow'
-                : 'text-[#7c9984] hover:text-slate-200'
-            }`}
-          >
-            <Compass className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Навчальні</span>
-            {tutorialReadyCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-emerald-500 text-black text-[10px] font-extrabold">
-                {tutorialReadyCount}
-              </span>
-            )}
-          </button>
+        {/* Перемикач категорій (приховує «Навчальні», якщо всі вони виконані) */}
+        {!allTutorialsClaimed ? (
+          <div className="grid grid-cols-2 sm:flex bg-[#0a110c] border border-[#1f3024] p-1 rounded-lg shrink-0 gap-1">
+            <button
+              type="button"
+              onClick={() => setActiveCategory('tutorial')}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                activeCategory === 'tutorial'
+                  ? 'bg-[#1b3623] text-emerald-200 border border-emerald-500/60 shadow'
+                  : 'text-[#7c9984] hover:text-slate-200'
+              }`}
+            >
+              <Compass className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Навчальні</span>
+              {tutorialReadyCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-emerald-500 text-black text-[10px] font-extrabold">
+                  {tutorialReadyCount}
+                </span>
+              )}
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveCategory('lore')}
-            className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-              activeCategory === 'lore'
-                ? 'bg-[#261d12] text-amber-200 border border-amber-500/60 shadow'
-                : 'text-[#7c9984] hover:text-slate-200'
-            }`}
-          >
+            <button
+              type="button"
+              onClick={() => setActiveCategory('lore')}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                activeCategory === 'lore'
+                  ? 'bg-[#261d12] text-amber-200 border border-amber-500/60 shadow'
+                  : 'text-[#7c9984] hover:text-slate-200'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5 text-amber-400" />
+              <span>Глобальні (Лор)</span>
+              {loreReadyCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-black text-[10px] font-extrabold">
+                  {loreReadyCount}
+                </span>
+              )}
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#261d12] border border-amber-500/60 text-amber-200 text-xs font-bold shrink-0">
             <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-            <span>Глобальні (Лор)</span>
-            {loreReadyCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-black text-[10px] font-extrabold">
-                {loreReadyCount}
-              </span>
-            )}
-          </button>
-        </div>
+            <span>Глобальні директиви (Лор)</span>
+          </div>
+        )}
       </div>
 
       {/* Список карток завдань */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         {displayedQuests.map((quest) => {
-          const state = questsState[quest.id] || { progress: 0, completed: false, claimed: false };
+          const state = questsState[quest.id] || {
+            progress: 0,
+            completed: false,
+            claimed: false,
+            phase: 1,
+            targetVisited: false
+          };
           const progress = Math.min(quest.targetValue, state.progress);
           const percent = Math.round((progress / quest.targetValue) * 100);
           const isLore = quest.category === 'lore';
           const target = state.revealedTarget;
+          const isPhase2 = isLore && (state.phase === 2 || state.targetVisited);
+
+          // ЗГОРНУТИЙ ВИГЛЯД для завершеного навчального квесту (лише пункт, назва та статус)
+          if (!isLore && state.claimed) {
+            return (
+              <div
+                key={quest.id}
+                className="lg:col-span-2 rounded-lg px-3.5 py-2.5 bg-[#0c130e] border border-[#1a291e] flex items-center justify-between gap-3 opacity-75"
+              >
+                <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                  <span className="text-[9.5px] uppercase tracking-wider font-bold px-2 py-0.5 rounded bg-emerald-950/40 border border-emerald-800/50 text-emerald-400/90 shrink-0">
+                    {quest.subtitle}
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-300 truncate">
+                    {quest.title}
+                  </span>
+                </div>
+                <span className="text-[10.5px] font-bold text-emerald-400 flex items-center gap-1 shrink-0">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Завершено
+                </span>
+              </div>
+            );
+          }
 
           return (
             <div
               key={quest.id}
               className={`rounded-xl p-4 border flex flex-col justify-between transition shadow-lg ${
-                state.claimed && !target
-                  ? 'bg-[#0d140f] border-[#1d2b21] opacity-80'
+                isPhase2
+                  ? 'bg-[#101c17] border-cyan-500/80 shadow-[0_0_20px_rgba(34,211,238,0.12)]'
                   : state.completed
                   ? isLore
                     ? 'bg-[#1c1710] border-amber-500/90 shadow-[0_0_20px_rgba(245,158,11,0.15)]'
@@ -226,17 +285,23 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                 <div className="flex items-start justify-between gap-2">
                   <span
                     className={`text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded border ${
-                      isLore
+                      isPhase2
+                        ? 'bg-cyan-950/60 border-cyan-600/70 text-cyan-300'
+                        : isLore
                         ? 'bg-amber-950/50 border-amber-700/70 text-amber-300'
                         : 'bg-emerald-950/50 border-emerald-700/70 text-emerald-300'
                     }`}
                   >
-                    {quest.subtitle}
+                    {isPhase2 ? 'ГЛОБАЛЬНА ДИРЕКТИВА • ЕТАП 2' : quest.subtitle}
                   </span>
 
-                  {state.claimed ? (
-                    <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> {isLore ? 'Координати відкрито' : 'Завершено'}
+                  {isPhase2 ? (
+                    <span className="text-[10px] font-bold text-cyan-300 flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Етап 2 активний
+                    </span>
+                  ) : state.claimed ? (
+                    <span className="text-[10px] font-bold text-amber-300 flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5" /> Прибудьте на точку
                     </span>
                   ) : state.completed ? (
                     <span className="text-[10px] font-bold text-amber-300 flex items-center gap-1 animate-pulse">
@@ -249,18 +314,28 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                   )}
                 </div>
 
-                <h3 className="text-sm sm:text-base font-bold text-slate-100">{quest.title}</h3>
-                <p className="text-xs text-[#9cb5a2] leading-relaxed">{quest.description}</p>
+                <h3 className="text-sm sm:text-base font-bold text-slate-100">
+                  {isPhase2 && quest.phase2Title ? quest.phase2Title : quest.title}
+                </h3>
+                <p className="text-xs text-[#9cb5a2] leading-relaxed">
+                  {isPhase2 && quest.phase2Description ? quest.phase2Description : quest.description}
+                </p>
 
-                {quest.loreNote && (
+                {quest.loreNote && !isPhase2 && (
                   <div className="p-2.5 rounded bg-[#0b110d] border-l-2 border-amber-500/80 text-[11px] text-amber-200/90 italic leading-relaxed">
                     {quest.loreNote}
                   </div>
                 )}
 
-                {/* Розсекречені координати цілі (доступні лише після завершення лор-квесту) */}
+                {/* Розсекречені координати цілі */}
                 {target && (
-                  <div className="p-3 rounded-lg bg-[#091610] border border-emerald-500/80 space-y-2">
+                  <div
+                    className={`p-3 rounded-lg border space-y-2 ${
+                      isPhase2
+                        ? 'bg-[#091518] border-cyan-600/60'
+                        : 'bg-[#091610] border-emerald-500/80'
+                    }`}
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] uppercase tracking-wider font-bold text-emerald-300 flex items-center gap-1">
                         <MapPin className="w-3.5 h-3.5 text-emerald-400" />
@@ -286,11 +361,17 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                       </div>
                     )}
 
+                    {!isPhase2 && (
+                      <div className="text-[10.5px] text-amber-300/95 bg-amber-950/40 border border-amber-600/50 rounded px-2 py-1">
+                        📦 Прибудьте у цей сектор на карті, щоб забрати спецнагороду та перейти до Етапу 2.
+                      </div>
+                    )}
+
                     {onLocateTarget && (
                       <button
                         type="button"
                         onClick={() => onLocateTarget(target)}
-                        className="w-full py-1.5 bg-emerald-600 hover:bg-emerald-500 text-black font-bold text-xs rounded flex items-center justify-center gap-1.5 transition"
+                        className="w-full py-1.5 bg-emerald-600 hover:bg-emerald-500 text-black font-bold text-xs rounded flex items-center justify-center gap-1.5 transition cursor-pointer"
                       >
                         <Navigation className="w-3.5 h-3.5" />
                         <span>Показати точку на мапі</span>
@@ -300,20 +381,18 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                 )}
 
                 {/* Прогрес-бар */}
-                <div className="pt-1">
-                  <div className="w-full bg-[#090f0b] h-2 rounded-full overflow-hidden border border-[#1f3325]">
-                    <div
-                      className={`h-full transition-all duration-500 ${
-                        state.claimed
-                          ? 'bg-emerald-600'
-                          : isLore
-                          ? 'bg-amber-500'
-                          : 'bg-emerald-500'
-                      }`}
-                      style={{ width: `${percent}%` }}
-                    />
+                {!isPhase2 && (
+                  <div className="pt-1">
+                    <div className="w-full bg-[#090f0b] h-2 rounded-full overflow-hidden border border-[#1f3325]">
+                      <div
+                        className={`h-full transition-all duration-500 ${
+                          state.claimed ? 'bg-emerald-600' : isLore ? 'bg-amber-500' : 'bg-emerald-500'
+                        }`}
+                        style={{ width: `${percent}%` }}
+                      />
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Підказка */}
                 {!state.claimed && (
@@ -329,18 +408,47 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
                   <span className="text-[#73917b] font-semibold">Нагорода:</span>
                   {quest.reward.microchips && quest.reward.microchips > 0 && (
-                    <span className="px-2 py-0.5 rounded bg-[#16261b] border border-[#2d5238] text-emerald-300 font-bold flex items-center gap-1">
-                      <Cpu className="w-3 h-3" /> +{quest.reward.microchips} плат
+                    <span
+                      className={`px-2 py-0.5 rounded border font-bold flex items-center gap-1 ${
+                        state.claimed
+                          ? 'bg-[#101c14] border-emerald-800/50 text-emerald-400/70'
+                          : 'bg-[#16261b] border-[#2d5238] text-emerald-300'
+                      }`}
+                    >
+                      <Cpu className="w-3 h-3" /> +{quest.reward.microchips} схем
+                      {state.claimed && <Check className="w-3 h-3 ml-0.5" />}
                     </span>
                   )}
-                  {quest.reward.items?.map((item) => (
-                    <span
-                      key={item.id}
-                      className="px-2 py-0.5 rounded bg-[#16221a] border border-[#2a4532] text-slate-200 font-semibold flex items-center gap-1"
-                    >
-                      <Package className="w-3 h-3 text-amber-400" /> {item.name} x{item.count}
-                    </span>
-                  ))}
+                  {quest.reward.items?.map((item) => {
+                    const isItemLockedAtTarget = isLore && !isPhase2;
+                    return (
+                      <span
+                        key={item.id}
+                        title={
+                          isItemLockedAtTarget
+                            ? 'Видається після прибуття у сектор за розшифрованими координатами'
+                            : undefined
+                        }
+                        className={`px-2 py-0.5 rounded border font-semibold flex items-center gap-1 ${
+                          isPhase2
+                            ? 'bg-cyan-950/40 border-cyan-700/60 text-cyan-200'
+                            : isItemLockedAtTarget
+                            ? 'bg-amber-950/40 border-amber-600/60 text-amber-200'
+                            : 'bg-[#16221a] border-[#2a4532] text-slate-200'
+                        }`}
+                      >
+                        {isItemLockedAtTarget ? (
+                          <Lock className="w-3 h-3 text-amber-400" />
+                        ) : (
+                          <Package className="w-3 h-3 text-amber-400" />
+                        )}
+                        <span>
+                          {item.name} x{item.count}
+                          {isItemLockedAtTarget ? ' (на точці)' : ''}
+                        </span>
+                      </span>
+                    );
+                  })}
                 </div>
 
                 {state.completed && !state.claimed && (

@@ -1,39 +1,17 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type {
   Coordinates,
   InventoryItem,
   PlayerQuestsMap,
-  PlayerStats
+  PlayerStats,
+  RevealedLoreTarget
 } from '../types/game';
 import { GAME_QUESTS } from '../constants/quests';
 import { LORE_CLUE_ITEMS } from '../constants/lootDictionary';
 import { calculateHaversineDistanceMeters } from '../utils/coordinates';
 import { supabase } from '../lib/supabase';
-import { RevealedLoreTarget } from '../types/game';
 import type { NotifyFn } from './useNotifications';
-
-const LOCAL_QUESTS_KEY = 'astat_player_quests_v1';
-
-// Очищення хибного старого прогресу для tut_explore_20, якщо visitedSectorKeys ще не вівся
-const sanitizeExploreQuest = (map: PlayerQuestsMap): PlayerQuestsMap => {
-  const q = map['tut_explore_20'];
-  if (!q) return map;
-
-  const visited = Array.isArray(q.visitedSectorKeys) ? q.visitedSectorKeys : [];
-  // Якщо нагороду ще не забрали, а реальних фізичних відвідувань менше за старий progress — скидаємо до реального числа
-  if (!q.claimed && visited.length < q.progress) {
-    return {
-      ...map,
-      tut_explore_20: {
-        ...q,
-        progress: visited.length,
-        completed: visited.length >= 20,
-        visitedSectorKeys: visited
-      }
-    };
-  }
-  return map;
-};
+import type { AcquiredLootPayload } from '../components/LootAcquiredPopup';
 
 interface UseQuestsProps {
   userId: string | null;
@@ -45,11 +23,32 @@ interface UseQuestsProps {
   setInventory: React.Dispatch<React.SetStateAction<InventoryItem[]>>;
   campCoords: Coordinates | null;
   syncGameState: (
-    overridePlayer?: PlayerStats,
-    overrideInventory?: InventoryItem[]
-  ) => Promise<void>;
+    nextPlayer?: PlayerStats,
+    nextInv?: InventoryItem[],
+    nextCoords?: Coordinates,
+    nextCamp?: Coordinates | null,
+    nextExplored?: string[]
+  ) => Promise<void> | void;
   notify: NotifyFn;
+  onLootPopup?: (payload: AcquiredLootPayload) => void;
 }
+
+const getLocalStorageKey = (uid: string) => `astat_quests_v2_${uid}`;
+
+const createInitialQuestsMap = (): PlayerQuestsMap => {
+  const map: PlayerQuestsMap = {};
+  for (const q of GAME_QUESTS) {
+    map[q.id] = {
+      progress: 0,
+      completed: false,
+      claimed: false,
+      phase: 1,
+      targetVisited: false,
+      visitedSectorKeys: []
+    };
+  }
+  return map;
+};
 
 export function useQuests({
   userId,
@@ -61,190 +60,302 @@ export function useQuests({
   setInventory,
   campCoords,
   syncGameState,
-  notify
+  notify,
+  onLootPopup
 }: UseQuestsProps) {
-  const [questsState, setQuestsState] = useState<PlayerQuestsMap>(() => {
-    try {
-      const raw = localStorage.getItem(LOCAL_QUESTS_KEY);
-      const parsed = raw ? (JSON.parse(raw) as PlayerQuestsMap) : {};
-      return sanitizeExploreQuest(parsed);
-    } catch {
-      return {};
-    }
-  });
+  const [questsState, setQuestsState] = useState<PlayerQuestsMap>(createInitialQuestsMap);
+  const [questsLoaded, setQuestsLoaded] = useState(false);
+  const questsRef = useRef<PlayerQuestsMap>(questsState);
+  questsRef.current = questsState;
+  const lastPersistedHashRef = useRef<string>('');
 
   const persistQuests = useCallback(
     async (nextMap: PlayerQuestsMap) => {
+      if (!userId) return;
+      const serialized = JSON.stringify(nextMap);
+      if (serialized === lastPersistedHashRef.current) return;
+      lastPersistedHashRef.current = serialized;
+
       try {
-        localStorage.setItem(LOCAL_QUESTS_KEY, JSON.stringify(nextMap));
+        localStorage.setItem(getLocalStorageKey(userId), serialized);
       } catch {}
 
-      if (!userId) return;
       try {
         await supabase
           .from('players')
           .update({ quests: nextMap, updated_at: new Date().toISOString() })
           .eq('id', userId);
-      } catch {
-        // Фолбек у localStorage
-      }
+      } catch {}
     },
     [userId]
   );
 
-  // Завантаження прогресу завдань із Supabase з автоматичним виправленням старого запису
+  // 1. Завантаження стану квестів
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || !hasCompletedOnboarding) {
+      setQuestsLoaded(false);
+      return;
+    }
 
-    supabase
-      .from('players')
-      .select('quests')
-      .eq('id', userId)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (!error && data && data.quests && typeof data.quests === 'object') {
-          const rawMap = data.quests as PlayerQuestsMap;
-          const cleaned = sanitizeExploreQuest(rawMap);
-          setQuestsState(cleaned);
-          persistQuests(cleaned);
+    let isMounted = true;
+    const load = async () => {
+      const base = createInitialQuestsMap();
+
+      try {
+        const localRaw = localStorage.getItem(getLocalStorageKey(userId));
+        if (localRaw) {
+          const parsed = JSON.parse(localRaw) as PlayerQuestsMap;
+          Object.assign(base, parsed);
         }
+      } catch {}
+
+      try {
+        const { data, error } = await supabase
+          .from('players')
+          .select('quests')
+          .eq('id', userId)
+          .maybeSingle();
+
+        if (!error && data?.quests && typeof data.quests === 'object') {
+          const remote = data.quests as PlayerQuestsMap;
+          for (const q of GAME_QUESTS) {
+            if (remote[q.id]) {
+              const loc = base[q.id];
+              const rem = remote[q.id];
+              base[q.id] = {
+                progress: Math.max(loc?.progress || 0, rem.progress || 0),
+                completed: Boolean(loc?.completed || rem.completed),
+                claimed: Boolean(loc?.claimed || rem.claimed),
+                phase: (rem.phase === 2 || loc?.phase === 2) ? 2 : 1,
+                targetVisited: Boolean(loc?.targetVisited || rem.targetVisited),
+                revealedTarget: rem.revealedTarget || loc?.revealedTarget,
+                visitedSectorKeys: Array.from(
+                  new Set([...(loc?.visitedSectorKeys || []), ...(rem.visitedSectorKeys || [])])
+                )
+              };
+            }
+          }
+        }
+      } catch {}
+
+      if (isMounted) {
+        lastPersistedHashRef.current = JSON.stringify(base);
+        setQuestsState(base);
+        setQuestsLoaded(true);
+      }
+    };
+
+    load();
+    return () => {
+      isMounted = false;
+    };
+  }, [userId, hasCompletedOnboarding]);
+
+  // 2. Універсальне оновлення прогресу окремого квесту
+  const updateQuestProgress = useCallback(
+    (questId: string, updater: (prevProgress: number) => number) => {
+      const def = GAME_QUESTS.find((q) => q.id === questId);
+      if (!def) return;
+
+      setQuestsState((prev) => {
+        const cur = prev[questId] || { progress: 0, completed: false, claimed: false, phase: 1 };
+        if (cur.claimed) return prev;
+
+        const nextVal = Math.min(def.targetValue, updater(cur.progress));
+        const isNowCompleted = nextVal >= def.targetValue;
+
+        if (nextVal === cur.progress && isNowCompleted === cur.completed) {
+          return prev;
+        }
+
+        const nextMap: PlayerQuestsMap = {
+          ...prev,
+          [questId]: {
+            ...cur,
+            progress: nextVal,
+            completed: cur.completed || isNowCompleted,
+            updatedAt: new Date().toISOString()
+          }
+        };
+
+        if (!cur.completed && isNowCompleted) {
+          setTimeout(() => {
+            notify(`✅ Директиву виконано: «${def.title}»! Відкрийте розділ «Завдання».`, 'success');
+          }, 250);
+        }
+
+        persistQuests(nextMap);
+        return nextMap;
       });
-  }, [userId, persistQuests]);
+    },
+    [notify, persistQuests]
+  );
 
-  // 1. Відстеження унікальних секторів, у які гравець реально зайшов фізично
+  // 3. Автоматичне відстеження базових умов та фізичних зачіпок у рюкзаку
   useEffect(() => {
-    if (!hasCompletedOnboarding || !userId) return;
+    if (!questsLoaded || !hasCompletedOnboarding) return;
 
+    if (inventory.some((i) => i.id === 'campfire' && i.count > 0)) {
+      updateQuestProgress('tut_craft_campfire', () => 1);
+    }
+
+    if (campCoords) {
+      updateQuestProgress('tut_build_camp', () => 1);
+    }
+
+    if (player.astatCoins > 0) {
+      updateQuestProgress('tut_collect_50_chips', (prev) => Math.max(prev, player.astatCoins));
+    }
+
+    const invIds = new Set(inventory.filter((i) => i.count > 0).map((i) => i.id));
+    const loreQuestIds = ['lore_find_lab', 'lore_chip_trader', 'lore_artifact_trader', 'lore_anomaly_origin'];
+
+    for (const qId of loreQuestIds) {
+      const matchingCluesCount = LORE_CLUE_ITEMS.filter(
+        (c) => c.questId === qId && invIds.has(c.id)
+      ).length;
+      if (matchingCluesCount > 0) {
+        updateQuestProgress(qId, (prev) => Math.max(prev, matchingCluesCount));
+      }
+    }
+  }, [questsLoaded, hasCompletedOnboarding, inventory, campCoords, player.astatCoins, updateQuestProgress]);
+
+  // 3.5 Відстеження реальних відвіданих секторів для квесту «Картограф Пустоші»
+  useEffect(() => {
+    if (!questsLoaded || !hasCompletedOnboarding) return;
     const currentKey = `${coords.lat.toFixed(5)}-${coords.lng.toFixed(5)}`;
 
     setQuestsState((prev) => {
       const def = GAME_QUESTS.find((q) => q.id === 'tut_explore_20');
       if (!def) return prev;
 
-      const existing = prev['tut_explore_20'] || {
+      const cur = prev['tut_explore_20'] || {
         progress: 0,
         completed: false,
         claimed: false,
         visitedSectorKeys: []
       };
+      if (cur.claimed) return prev;
 
-      const visited = Array.isArray(existing.visitedSectorKeys) ? existing.visitedSectorKeys : [];
+      const visited = cur.visitedSectorKeys || [];
+      if (visited.includes(currentKey)) return prev;
 
-      const alreadyVisited = visited.some((key) => {
-        if (key === currentKey) return true;
-        const [vLat, vLng] = key.split('-').map(Number);
-        if (isNaN(vLat) || isNaN(vLng)) return false;
-        return calculateHaversineDistanceMeters(coords.lat, coords.lng, vLat, vLng) < 45;
-      });
-
-      if (alreadyVisited) return prev;
+      if (visited.length === 0) {
+        const initMap: PlayerQuestsMap = {
+          ...prev,
+          tut_explore_20: {
+            ...cur,
+            visitedSectorKeys: [currentKey]
+          }
+        };
+        persistQuests(initMap);
+        return initMap;
+      }
 
       const nextVisited = [...visited, currentKey];
-      const nextProgress = Math.min(def.targetValue, nextVisited.length);
-      const isNowCompleted = nextProgress >= def.targetValue;
+      const realMovesCount = Math.min(def.targetValue, nextVisited.length - 1);
+      const isNowCompleted = realMovesCount >= def.targetValue;
 
-      const next: PlayerQuestsMap = {
+      const nextMap: PlayerQuestsMap = {
         ...prev,
         tut_explore_20: {
-          ...existing,
-          progress: nextProgress,
-          completed: existing.claimed ? true : isNowCompleted,
+          ...cur,
+          progress: Math.max(cur.progress, realMovesCount),
+          completed: cur.completed || isNowCompleted,
           visitedSectorKeys: nextVisited,
           updatedAt: new Date().toISOString()
         }
       };
 
-      persistQuests(next);
-
-      if (isNowCompleted && !existing.completed) {
+      if (!cur.completed && isNowCompleted) {
         setTimeout(() => {
-          notify(`📋 Завдання виконано: «${def.title}»! Заберіть нагороду у вкладці Завдань.`, 'success');
-        }, 0);
+          notify(`✅ Директиву виконано: «${def.title}»! Відкрийте розділ «Завдання».`, 'success');
+        }, 250);
       }
 
-      return next;
+      persistQuests(nextMap);
+      return nextMap;
     });
-  }, [hasCompletedOnboarding, userId, coords.lat, coords.lng, persistQuests, notify]);
+  }, [coords.lat, coords.lng, questsLoaded, hasCompletedOnboarding, notify, persistQuests]);
 
-  // 2. Автоматичне оновлення решти навчальних завдань та знайдених зачіпок у рюкзаку
+  // 3.8 ПЕРЕВІРКА ПРИБУТТЯ НА РОЗСЕКРЕЧЕНІ КООРДИНАТИ ЛОР-КВЕСТУ (видача доп. нагороди + перехід у Фазу 2)
   useEffect(() => {
-    setQuestsState((prev) => {
-      let changed = false;
-      const next: PlayerQuestsMap = { ...prev };
+    if (!questsLoaded || !hasCompletedOnboarding) return;
 
-      const updateProgress = (questId: string, currentVal: number) => {
-        const def = GAME_QUESTS.find((q) => q.id === questId);
-        if (!def) return;
-        const existing = next[questId] || { progress: 0, completed: false, claimed: false };
-        const clamped = Math.min(def.targetValue, Math.max(existing.progress, currentVal));
-        const isNowCompleted = clamped >= def.targetValue;
+    const currentMap = questsRef.current;
+    for (const def of GAME_QUESTS) {
+      if (def.category !== 'lore') continue;
+      const st = currentMap[def.id];
+      if (!st || !st.claimed || !st.revealedTarget || st.targetVisited || st.phase === 2) continue;
 
-        if (clamped !== existing.progress || isNowCompleted !== existing.completed) {
-          next[questId] = {
-            ...existing,
-            progress: clamped,
-            completed: isNowCompleted,
-            updatedAt: new Date().toISOString()
-          };
-          changed = true;
-          if (isNowCompleted && !existing.completed) {
-            setTimeout(() => {
-              notify(`📋 Завдання виконано: «${def.title}»! Заберіть нагороду у вкладці Завдань.`, 'success');
-            }, 0);
+      const dist = calculateHaversineDistanceMeters(
+        coords.lat,
+        coords.lng,
+        st.revealedTarget.lat,
+        st.revealedTarget.lng
+      );
+
+      if (dist <= 55) {
+        const bonusItems = def.reward.items || [];
+        const nextInventory = [...inventory];
+        for (const item of bonusItems) {
+          const idx = nextInventory.findIndex((i) => i.id === item.id);
+          if (idx >= 0) {
+            nextInventory[idx] = { ...nextInventory[idx], count: nextInventory[idx].count + item.count };
+          } else {
+            nextInventory.push({ ...item });
           }
         }
-      };
 
-      const hasCampfire = inventory.some((i) => i.id === 'campfire' && i.count > 0);
-      if (hasCampfire || Boolean(campCoords)) {
-        updateProgress('tut_craft_campfire', 1);
-      }
-      if (Boolean(campCoords)) {
-        updateProgress('tut_build_camp', 1);
-      }
-      updateProgress('tut_collect_50_chips', player.astatCoins);
+        const nextQuests: PlayerQuestsMap = {
+          ...currentMap,
+          [def.id]: {
+            ...st,
+            phase: 2,
+            targetVisited: true,
+            updatedAt: new Date().toISOString()
+          }
+        };
 
-      // Глобальні лор-директиви — рахуємо унікальні знайдені документи-зачіпки в інвентарі
-      const ownedIds = new Set(inventory.filter((i) => i.count > 0).map((i) => i.id));
-      for (const loreQuest of GAME_QUESTS.filter((q) => q.category === 'lore')) {
-        const foundCluesForQuest = LORE_CLUE_ITEMS.filter(
-          (clue) => clue.questId === loreQuest.id && ownedIds.has(clue.id)
-        ).length;
-        updateProgress(loreQuest.id, foundCluesForQuest);
-      }
+        setInventory(nextInventory);
+        setQuestsState(nextQuests);
+        syncGameState(player, nextInventory);
+        persistQuests(nextQuests);
 
-      if (changed) {
-        persistQuests(next);
-        return next;
-      }
-      return prev;
-    });
-  }, [inventory, campCoords, player.astatCoins, persistQuests, notify]);
-
-  // Зарахування першого обшуку місцевості
-  const trackSearchCompletion = useCallback(() => {
-    setQuestsState((prev) => {
-      const def = GAME_QUESTS.find((q) => q.id === 'tut_first_search');
-      if (!def) return prev;
-      const existing = prev['tut_first_search'] || { progress: 0, completed: false, claimed: false };
-      if (existing.completed) return prev;
-
-      const next: PlayerQuestsMap = {
-        ...prev,
-        tut_first_search: {
-          ...existing,
-          progress: 1,
-          completed: true,
-          updatedAt: new Date().toISOString()
+        if (bonusItems.length > 0) {
+          onLootPopup?.({
+            title: `ОБ'ЄКТ ЗНАЙДЕНО: ${st.revealedTarget.targetName}`,
+            items: bonusItems
+          });
         }
-      };
-      persistQuests(next);
-      notify(`📋 Завдання виконано: «${def.title}»!`, 'success');
-      return next;
-    });
-  }, [persistQuests, notify]);
 
-  // Отримання нагороди за виконане завдання
+        notify(
+          `📡 Ви прибули на точку «${st.revealedTarget.targetName}»! Директиву «${def.title}» переведено на Етап 2.`,
+          'success'
+        );
+        break;
+      }
+    }
+  }, [
+    coords.lat,
+    coords.lng,
+    questsLoaded,
+    hasCompletedOnboarding,
+    inventory,
+    player,
+    setInventory,
+    syncGameState,
+    persistQuests,
+    notify,
+    onLootPopup
+  ]);
+
+  // 4. Хук події завершеного обшуку сектора
+  const trackSearchCompletion = useCallback(() => {
+    updateQuestProgress('tut_first_search', (p) => p + 1);
+  }, [updateQuestProgress]);
+
+  // 5. Отримання нагороди за виконаний квест
   const claimQuestReward = useCallback(
     async (questId: string) => {
       const def = GAME_QUESTS.find((q) => q.id === questId);
@@ -252,10 +363,11 @@ export function useQuests({
       if (!def || !state || !state.completed || state.claimed) return;
 
       const rewardChips = def.reward.microchips || 0;
-      const rewardItems = def.reward.items || [];
+      // Для навчальних квестів предмети видаються одразу; для глобальних (лор) предмети видаються після прибуття на координати!
+      const immediateItems = def.category === 'lore' ? [] : def.reward.items || [];
 
       const nextInventory = [...inventory];
-      for (const item of rewardItems) {
+      for (const item of immediateItems) {
         const idx = nextInventory.findIndex((i) => i.id === item.id);
         if (idx >= 0) {
           nextInventory[idx] = { ...nextInventory[idx], count: nextInventory[idx].count + item.count };
@@ -269,7 +381,6 @@ export function useQuests({
         astatCoins: player.astatCoins + rewardChips
       };
 
-      // Спочатку синхронізуємо інвентар у Supabase, щоб серверна функція бачила 3 зачіпки
       await syncGameState(nextPlayer, nextInventory);
 
       let revealedTarget: RevealedLoreTarget | undefined = undefined;
@@ -296,6 +407,8 @@ export function useQuests({
         [questId]: {
           ...state,
           claimed: true,
+          phase: 1,
+          targetVisited: false,
           revealedTarget,
           updatedAt: new Date().toISOString()
         }
@@ -306,24 +419,35 @@ export function useQuests({
       setQuestsState(nextQuests);
       await persistQuests(nextQuests);
 
+      if (def.category === 'tutorial' && (immediateItems.length > 0 || rewardChips > 0)) {
+        onLootPopup?.({
+          title: `НАГОРОДА ЗА ПРОТОКОЛ «${def.title}»`,
+          items: immediateItems,
+          chips: rewardChips
+        });
+      }
+
       if (revealedTarget) {
         notify(
-          `🧭 Координати розшифровано: ${revealedTarget.targetName} [${revealedTarget.lat.toFixed(4)}°, ${revealedTarget.lng.toFixed(4)}°]!`,
+          `🧭 Координати відкрито: ${revealedTarget.targetName} [+${rewardChips} схем]! Рушайте на точку, щоб забрати спецнагороду.`,
           'success'
         );
       } else {
         notify(
-          `🎁 Нагороду за «${def.title}» отримано${rewardChips > 0 ? ` (+${rewardChips} мікросхем)` : ''}!`,
+          `🎁 Нагороду за «${def.title}» отримано${rewardChips > 0 ? ` (+${rewardChips} схем)` : ''}!`,
           'success'
         );
       }
     },
-    [questsState, inventory, player, setPlayer, setInventory, syncGameState, persistQuests, notify]
+    [questsState, inventory, player, setPlayer, setInventory, syncGameState, persistQuests, notify, onLootPopup]
   );
 
-  const unclaimedCompletedCount = GAME_QUESTS.filter(
-    (q) => questsState[q.id]?.completed && !questsState[q.id]?.claimed
-  ).length;
+  const unclaimedCompletedCount = useMemo(() => {
+    return GAME_QUESTS.filter((q) => {
+      const s = questsState[q.id];
+      return s?.completed && !s?.claimed;
+    }).length;
+  }, [questsState]);
 
   return {
     questsState,

@@ -70,13 +70,12 @@ const SPEC_LABELS: Record<Specialization, { label: string; icon: React.ReactNode
 };
 
 const getSearchDurationSeconds = (riskLevel: SearchEventChoice['riskLevel'], spec: Specialization): number => {
-  let base = 22;
-  if (riskLevel === 'high') base = 32;
-  else if (riskLevel === 'class') base = 14;
-  else base = 20;
+  let base = 15;
+  if (riskLevel === 'high') base = 20;
+  else if (riskLevel === 'class') base = 10;
 
   if (spec === 'scout' && riskLevel !== 'class') {
-    base = Math.max(10, Math.round(base * 0.8));
+    base = Math.max(3, Number((base * 0.85).toFixed(1)));
   }
   return base;
 };

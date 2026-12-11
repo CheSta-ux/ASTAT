@@ -108,21 +108,18 @@ export function useMapGridAndCamera({
       return;
     }
 
-    let rafId = 0;
     const totalMs = Math.max(1000, (expedition.totalDuration || 1) * 1000);
     const endsAt = expedition.endsAt || Date.now() + expedition.remaining * 1000;
 
-    const tick = () => {
+    const updateRatio = () => {
       const remainingMs = Math.max(0, endsAt - Date.now());
       const ratio = Math.min(1, Math.max(0, 1 - remainingMs / totalMs));
-      setSmoothTransitRatio(ratio);
-      if (remainingMs > 0) {
-        rafId = requestAnimationFrame(tick);
-      }
+      setSmoothTransitRatio((prev) => (Math.abs(prev - ratio) > 0.003 ? ratio : prev));
     };
 
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    updateRatio();
+    const intervalId = setInterval(updateRatio, 66);
+    return () => clearInterval(intervalId);
   }, [expedition?.endsAt, expedition?.totalDuration]);
 
   useEffect(() => {

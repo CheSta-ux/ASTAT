@@ -14,6 +14,7 @@ import { usePlayerActions } from './hooks/usePlayerActions';
 import { TerminalBootScreen } from './components/TerminalBootScreen';
 import { QuestsView } from './components/QuestsView';
 import { INITIAL_AWAKENING_INVENTORY } from './constants/lootDictionary';
+import { LootAcquiredPopup, type AcquiredLootPayload } from './components/LootAcquiredPopup';
 
 import { HeaderHUD } from './components/HeaderHUD';
 import { MapView } from './components/MapView';
@@ -69,6 +70,7 @@ export default function App() {
 
   const worldEnvironment = useWorldEnvironment(coords, player.specialization);
   const { notifications, notify } = useNotifications();
+  const [acquiredLootPopup, setAcquiredLootPopup] = useState<AcquiredLootPayload | null>(null);
   const { radioMessages, sendMessage } = useRadioSync(player, notify);
 
   const {
@@ -115,7 +117,8 @@ export default function App() {
     setInventory,
     campCoords,
     syncGameState,
-    notify
+    notify,
+    onLootPopup: setAcquiredLootPopup
   });
 
   const { nearbyPlayers } = useSectorPlayers(userId, coords, hasCompletedOnboarding);
@@ -158,7 +161,8 @@ export default function App() {
     getForeignCampAt,
     tryLootForeignStashAt,
     syncGameState,
-    notify
+    notify, 
+    onLootPopup: setAcquiredLootPopup
   });
 
   const {
@@ -411,6 +415,13 @@ export default function App() {
           environment={worldEnvironment}
           onCancelExpedition={handleCancelExpedition}
           onClose={() => setShowAfkModal(false)}
+        />
+      )}
+
+      {acquiredLootPopup && (
+        <LootAcquiredPopup
+          loot={acquiredLootPopup}
+          onClose={() => setAcquiredLootPopup(null)}
         />
       )}
 

@@ -68,7 +68,7 @@ export interface ExpeditionState {
 export interface InventoryItem {
   id: string;
   name: string;
-  type: 'food' | 'medical_bleed' | 'medical_rad' | 'material' | 'rare' | 'junk' | 'quest';
+  type: 'food' | 'medical_bleed' | 'medical_rad' | 'material' | 'rare' | 'junk' | 'quest' | 'clue';
   count: number;
   value: number;
   desc: string;
@@ -152,8 +152,18 @@ export interface QuestReward {
   items?: InventoryItem[];
 }
 
+export interface PlayerQuestProgress {
+  progress: number;
+  completed: boolean;
+  claimed: boolean;
+  phase?: 1 | 2;
+  targetVisited?: boolean;
+  visitedSectorKeys?: string[];
+  revealedTarget?: RevealedLoreTarget;
+  updatedAt?: string;
+}
+
 export interface QuestDefinition {
-  imageUrl?: string;
   id: string;
   category: QuestCategory;
   order: number;
@@ -161,18 +171,13 @@ export interface QuestDefinition {
   subtitle: string;
   description: string;
   loreNote?: string;
+  imageUrl?: string;
   targetValue: number;
   unitLabel: string;
   hint: string;
+  phase2Title?: string;
+  phase2Description?: string;
   reward: QuestReward;
-}
-
-export interface PlayerQuestProgress {
-  progress: number;
-  completed: boolean;
-  claimed: boolean;
-  visitedSectorKeys?: string[];
-  updatedAt?: string;
 }
 
 export type PlayerQuestsMap = Record<string, PlayerQuestProgress>;
@@ -182,13 +187,4 @@ export interface RevealedLoreTarget {
   lat: number;
   lng: number;
   secretNote?: string;
-}
-
-export interface PlayerQuestProgress {
-  progress: number;
-  completed: boolean;
-  claimed: boolean;
-  visitedSectorKeys?: string[];
-  revealedTarget?: RevealedLoreTarget;
-  updatedAt?: string;
 }
