@@ -71,12 +71,15 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
       webkitRequestFullscreen?: () => Promise<void> | void;
     };
 
+    document.documentElement.style.backgroundColor = '#0a0d0b';
+    document.body.style.backgroundColor = '#0a0d0b';
+
     const isCurrentlyFs = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
 
     try {
       if (!isCurrentlyFs) {
         if (rootEl.requestFullscreen) {
-          rootEl.requestFullscreen().catch(() => {});
+          rootEl.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
         } else if (rootEl.webkitRequestFullscreen) {
           rootEl.webkitRequestFullscreen();
         }
@@ -103,7 +106,7 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
 
   return (
     <>
-      <header className="bg-[#0b120d]/95 border-b border-[#233a2a] px-3 sm:px-4 md:px-6 py-2.5 backdrop-blur-md sticky top-0 z-40 select-none shadow-lg">
+      <header className="bg-[#0b120d] border-b border-[#233a2a] px-3 sm:px-4 md:px-6 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 sticky top-0 z-40 select-none shadow-lg">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3">
           
           {/* Верхній ряд: Логотип + Активні статуси + Повний екран застосунку */}
