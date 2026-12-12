@@ -1,15 +1,5 @@
 import React from 'react';
-import {
-  Package,
-  Utensils,
-  HeartPulse,
-  ShieldAlert,
-  Cpu,
-  Sparkles,
-  ScrollText,
-  Wrench,
-  Check
-} from 'lucide-react';
+import { Check } from 'lucide-react';
 import type { InventoryItem } from '../types/game';
 import { ItemIcon } from './ItemIcon';
 
@@ -31,51 +21,50 @@ const getItemVisualMeta = (type: InventoryItem['type']) => {
       return {
         label: 'Провізія',
         badgeClass: 'bg-amber-950/80 border-amber-500/70 text-amber-300',
-        glowClass: 'border-amber-500/80 shadow-[0_0_28px_rgba(245,158,11,0.28)]',
-        icon: <Utensils className="w-7 h-7 text-amber-300" />
+        glowClass: 'border-amber-500/80 shadow-[0_0_28px_rgba(245,158,11,0.28)]'
       };
     case 'medical_bleed':
       return {
         label: 'Медицина',
         badgeClass: 'bg-rose-950/80 border-rose-500/70 text-rose-300',
-        glowClass: 'border-rose-500/80 shadow-[0_0_28px_rgba(244,63,94,0.28)]',
-        icon: <HeartPulse className="w-7 h-7 text-rose-300" />
+        glowClass: 'border-rose-500/80 shadow-[0_0_28px_rgba(244,63,94,0.28)]'
       };
     case 'medical_rad':
       return {
         label: 'Радіозахист',
         badgeClass: 'bg-yellow-950/80 border-yellow-500/70 text-yellow-300',
-        glowClass: 'border-yellow-500/80 shadow-[0_0_28px_rgba(234,179,8,0.28)]',
-        icon: <ShieldAlert className="w-7 h-7 text-yellow-300" />
+        glowClass: 'border-yellow-500/80 shadow-[0_0_28px_rgba(234,179,8,0.28)]'
       };
     case 'clue':
+    case 'quest':
       return {
         label: 'Секретна зачіпка',
         badgeClass: 'bg-cyan-950/80 border-cyan-400/80 text-cyan-200',
-        glowClass: 'border-cyan-400/90 shadow-[0_0_32px_rgba(34,211,238,0.35)]',
-        icon: <ScrollText className="w-7 h-7 text-cyan-300" />
+        glowClass: 'border-cyan-400/90 shadow-[0_0_32px_rgba(34,211,238,0.35)]'
       };
     case 'rare':
-    case 'quest':
       return {
         label: 'Рідкісний артефакт',
         badgeClass: 'bg-purple-950/80 border-purple-400/80 text-purple-200',
-        glowClass: 'border-purple-400/90 shadow-[0_0_34px_rgba(192,132,252,0.35)]',
-        icon: <Sparkles className="w-7 h-7 text-purple-300" />
+        glowClass: 'border-purple-400/90 shadow-[0_0_34px_rgba(192,132,252,0.35)]'
+      };
+    case 'junk':
+      return {
+        label: 'Мотлох',
+        badgeClass: 'bg-slate-900/80 border-slate-600/70 text-slate-300',
+        glowClass: 'border-emerald-500/70 shadow-[0_0_24px_rgba(16,185,129,0.2)]'
       };
     case 'material':
       return {
         label: 'Матеріал крафту',
         badgeClass: 'bg-emerald-950/80 border-emerald-500/70 text-emerald-300',
-        glowClass: 'border-emerald-500/80 shadow-[0_0_26px_rgba(16,185,129,0.25)]',
-        icon: <Wrench className="w-7 h-7 text-emerald-300" />
+        glowClass: 'border-emerald-500/80 shadow-[0_0_26px_rgba(16,185,129,0.25)]'
       };
     default:
       return {
         label: 'Спорядження',
         badgeClass: 'bg-emerald-950/80 border-emerald-500/70 text-emerald-300',
-        glowClass: 'border-emerald-500/80 shadow-[0_0_26px_rgba(16,185,129,0.25)]',
-        icon: <Package className="w-7 h-7 text-emerald-300" />
+        glowClass: 'border-emerald-500/80 shadow-[0_0_26px_rgba(16,185,129,0.25)]'
       };
   }
 };
@@ -108,16 +97,13 @@ export const LootAcquiredPopup: React.FC<LootAcquiredPopupProps> = ({ loot, onCl
                 key={item.id}
                 className="p-3.5 rounded-xl bg-[#111d15] border border-[#26422e] flex items-start gap-3.5"
               >
-                <div className=" rounded-xl bg-[#08100b] border border-[#2b4d35] flex items-center justify-center shrink-0 shadow-inner">
-                  <ItemIcon
-                    id={item.id}
-                    type={item.type}
-                    imageUrl={item.imageUrl}
-                    alt={item.name}
-                    size="lg"
-                  />
-                  {itemMeta.icon}
-                </div>
+                <ItemIcon
+                  id={item.id}
+                  type={item.type}
+                  imageUrl={item.imageUrl}
+                  alt={item.name}
+                  size="lg"
+                />
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center justify-between gap-1.5">
                     <span className={`text-[9.5px] font-bold px-2 py-0.5 rounded border ${itemMeta.badgeClass}`}>
@@ -136,8 +122,8 @@ export const LootAcquiredPopup: React.FC<LootAcquiredPopupProps> = ({ loot, onCl
 
           {loot.chips && loot.chips > 0 ? (
             <div className="p-2.5 rounded-xl bg-[#142419] border border-emerald-500/60 flex items-center justify-between text-xs">
-              <span className="flex items-center gap-2 text-emerald-200 font-bold">
-                <Cpu className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="flex items-center gap-2.5 text-emerald-200 font-bold">
+                <ItemIcon id="microchip" type="chips" size="sm" />
                 <span>Робочі схеми</span>
               </span>
               <span className="font-extrabold text-emerald-300">+{loot.chips} схем</span>
