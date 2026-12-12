@@ -3,7 +3,6 @@ import {
   Backpack,
   Heart,
   Utensils,
-  Cpu,
   ShieldAlert,
   Sparkles,
   Wrench,
@@ -19,6 +18,7 @@ import type { InventoryItem } from '../types/game';
 import { FIELD_CRAFTING_RECIPES, type CraftRecipe } from '../constants/craftingRecipes';
 import { LORE_CLUE_ITEMS } from '../constants/lootDictionary';
 import { GAME_QUESTS } from '../constants/quests';
+import { ItemIcon } from './ItemIcon';
 
 interface InventoryViewProps {
   inventory: InventoryItem[];
@@ -36,6 +36,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [section, setSection] = useState<'bag' | 'craft'>('bag');
   const [filter, setFilter] = useState<'all' | 'food' | 'medical' | 'material' | 'quest'>('all');
   const [readingDoc, setReadingDoc] = useState<{
+    id: string;
     title: string;
     questTitle?: string;
     desc: string;
@@ -63,6 +64,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         return { label: 'Артефакт', color: 'text-purple-300 border-purple-700/70 bg-purple-950/40' };
       case 'quest':
         return { label: 'Зачіпка / Документ', color: 'text-cyan-300 border-cyan-600/80 bg-cyan-950/50' };
+      case 'junk':
+        return { label: 'Мотлох', color: 'text-slate-400 border-slate-700/70 bg-slate-900/50' };
       default:
         return { label: 'Ресурс', color: 'text-[#8ea894] border-[#2e4735] bg-[#131d16]' };
     }
@@ -82,6 +85,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     const clueDef = LORE_CLUE_ITEMS.find((c) => c.id === item.id);
     const questDef = clueDef ? GAME_QUESTS.find((q) => q.id === clueDef.questId) : undefined;
     setReadingDoc({
+      id: item.id,
       title: item.name,
       questTitle: questDef?.title,
       desc: item.desc,
@@ -126,9 +130,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 bg-[#162219] border border-[#2d4d36] px-3 py-1.5 rounded-lg self-start sm:self-auto">
-          <Cpu className="w-4 h-4 text-emerald-400" />
-          <span className="text-xs text-[#9cb8a4]">Мікросхеми:</span>
+        <div className="flex items-center gap-2.5 bg-[#162219] border border-[#2d4d36] px-3 py-1.5 rounded-lg self-start sm:self-auto">
+          <ItemIcon id="microchip" type="chips" size="xs" />
+          <span className="text-xs text-[#9cb8a4]">Схеми:</span>
           <b className="text-sm text-emerald-300 font-bold">{coins} шт.</b>
         </div>
       </div>
@@ -180,18 +184,20 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         : 'bg-[#141d17] border-[#283b2d] hover:border-[#3d5e46]'
                     }`}
                   >
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <span className={`text-[10px] px-2 py-0.5 rounded border font-semibold ${badge.color}`}>
-                          {badge.label}
-                        </span>
-                        <span className="text-xs font-bold text-slate-200 bg-[#0d140f] px-2 py-0.5 rounded border border-[#223326]">
-                          x{item.count}
-                        </span>
+                    <div className="flex items-start gap-3">
+                      <ItemIcon id={item.id} type={item.type} imageUrl={item.imageUrl} alt={item.name} size="md" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className={`text-[10px] px-2 py-0.5 rounded border font-semibold ${badge.color}`}>
+                            {badge.label}
+                          </span>
+                          <span className="text-xs font-bold text-slate-200 bg-[#0d140f] px-2 py-0.5 rounded border border-[#223326]">
+                            x{item.count}
+                          </span>
+                        </div>
+                        <h4 className="text-sm font-bold text-slate-100 mt-1.5">{item.name}</h4>
+                        <p className="text-[11px] text-[#839c89] mt-0.5 leading-relaxed">{item.desc}</p>
                       </div>
-
-                      <h4 className="text-sm font-bold text-slate-100 mt-2">{item.name}</h4>
-                      <p className="text-[11px] text-[#839c89] mt-1 leading-relaxed">{item.desc}</p>
                     </div>
 
                     <div className="mt-4 pt-2.5 border-t border-[#1e2e23] flex items-center justify-between gap-2">
@@ -227,7 +233,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onUseItem(item)}
-                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-black font-bold text-xs rounded transition shadow"
+                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-black font-bold text-xs rounded transition shadow cursor-pointer"
                         >
                           Вжити
                         </button>
@@ -285,8 +291,23 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       )}
                     </div>
 
-                    <h4 className="text-sm sm:text-base font-bold text-slate-100 mt-2">{recipe.title}</h4>
-                    <p className="text-[11px] text-[#8ba692] mt-1 leading-relaxed">{recipe.desc}</p>
+                    <div className="flex items-start gap-3 mt-2.5">
+                      <ItemIcon
+                        id={recipe.result.id}
+                        type={recipe.result.type}
+                        imageUrl={recipe.result.imageUrl}
+                        alt={recipe.result.name}
+                        size="md"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <h4 className="text-sm sm:text-base font-bold text-slate-100 leading-snug">
+                          {recipe.title}
+                        </h4>
+                        <p className="text-[11px] text-[#8ba692] mt-0.5 leading-relaxed">
+                          {recipe.desc}
+                        </p>
+                      </div>
+                    </div>
 
                     {/* Список інгредієнтів */}
                     <div className="mt-3 pt-2.5 border-t border-[#1e2f23] space-y-1.5">
@@ -301,12 +322,13 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                             key={ing.itemId}
                             className="flex items-center justify-between text-xs bg-[#0c130e] px-2.5 py-1.5 rounded border border-[#1c2b20]"
                           >
-                            <span className="flex items-center gap-1.5 text-slate-200 truncate pr-2">
+                            <span className="flex items-center gap-2 text-slate-200 truncate pr-2">
                               {enough ? (
                                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                               ) : (
                                 <XCircle className="w-3.5 h-3.5 text-rose-400/80 shrink-0" />
                               )}
+                              <ItemIcon id={ing.itemId} type="material" alt={ing.name} size="xs" />
                               <span className="truncate">{ing.name}</span>
                             </span>
                             <span
@@ -348,21 +370,26 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             className="bg-[#0d1619] border-2 border-cyan-600/80 rounded-xl max-w-md w-full p-4 sm:p-5 shadow-2xl space-y-3.5 animate-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-2 border-b border-cyan-900/60 pb-2.5">
-              <div>
-                <div className="text-[10px] uppercase tracking-widest text-cyan-400 font-bold flex items-center gap-1.5">
-                  <ScrollText className="w-3.5 h-3.5" />
-                  <span>АРХІВНА ЗАЧІПКА {readingDoc.questTitle ? `// ${readingDoc.questTitle}` : ''}</span>
+            <div className="flex items-start justify-between gap-3 border-b border-cyan-900/60 pb-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <ItemIcon id={readingDoc.id} type="quest" alt={readingDoc.title} size="md" />
+                <div className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-widest text-cyan-400 font-bold flex items-center gap-1.5">
+                    <ScrollText className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">
+                      АРХІВНА ЗАЧІПКА {readingDoc.questTitle ? `// ${readingDoc.questTitle}` : ''}
+                    </span>
+                  </div>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-100 mt-1">
+                    {readingDoc.title}
+                  </h3>
                 </div>
-                <h3 className="text-sm sm:text-base font-bold text-slate-100 mt-1">
-                  {readingDoc.title}
-                </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setReadingDoc(null)}
                 aria-label="Закрити"
-                className="text-cyan-300/70 hover:text-white p-1 rounded hover:bg-cyan-950 transition"
+                className="text-cyan-300/70 hover:text-white p-1 rounded hover:bg-cyan-950 transition shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -377,7 +404,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             <button
               type="button"
               onClick={() => setReadingDoc(null)}
-              className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-black font-bold text-xs rounded-lg transition shadow"
+              className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-black font-bold text-xs rounded-lg transition shadow cursor-pointer"
             >
               Прибрати в рюкзак
             </button>

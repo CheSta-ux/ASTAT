@@ -230,6 +230,7 @@ export const loadLootFromSupabase = async (): Promise<void> => {
           count: 0,
           value: item.value,
           desc: item.description,
+          imageUrl: item.image_url || undefined,
           dropWeight: item.drop_weight
         }));
     }
@@ -258,7 +259,7 @@ const getBiomeMultiplier = (itemId: string, category: string | undefined, biome:
     if (category === 'nature' || ['pine_branches', 'pine_resin', 'birch_bark', 'wild_berries', 'forest_mushrooms', 'wheat_stalks'].includes(itemId)) {
       return 0.0;
     }
-    if (['empty_cans', 'broken_glass', 'rusty_nail', 'rag', 'old_newspaper'].includes(itemId)) return 2.8;
+    if (['empty_cans', 'broken_glass', 'rusty_nail', 'rag', 'old_newspaper','crushed_cigarettes', 'broken_watch'].includes(itemId)) return 2.8;
     if (['duct_tape', 'batteries', 'copper_wire', 'scrap', 'bale_wire'].includes(itemId)) return 1.8;
     if (['energy_bar', 'dirty_water', 'bandage', 'energy_water'].includes(itemId)) return 1.4;
     if (['microchip', 'ration', 'canned_meat', 'tourniquet', 'rad_pills'].includes(itemId)) return 0.5;
@@ -300,7 +301,7 @@ const getBiomeMultiplier = (itemId: string, category: string | undefined, biome:
       return 0.0;
     }
     if (['microchip', 'copper_wire', 'batteries', 'fuse', 'duct_tape', 'lead_plate', 'antiseptic'].includes(itemId)) return 2.5;
-    if (['scrap', 'broken_glass', 'rusty_nail', 'empty_cans', 'old_newspaper', 'rag', 'child_toy'].includes(itemId)) return 2.0;
+    if (['scrap', 'broken_glass', 'rusty_nail', 'empty_cans', 'old_newspaper', 'rag', 'child_toy', 'broken_watch', 'crushed_cigarettes', 'broken_tube'].includes(itemId)) return 2.0;
     if (['ration', 'canned_meat', 'energy_bar', 'bandage', 'tourniquet', 'rad_pills', 'antirad'].includes(itemId)) return 1.5;
     if (['radio_station', 'encrypted_drive'].includes(itemId)) return 1.2;
     return 1.0;
@@ -369,7 +370,7 @@ const getBiomeMultiplier = (itemId: string, category: string | undefined, biome:
     b.includes('місток') ||
     b.includes('болот')
   ) {
-    if (['moss_sphagnum', 'dirty_water', 'toxic_mushroom'].includes(itemId)) return 3.5;
+    if (['moss_sphagnum', 'dirty_water', 'toxic_mushroom', 'plastic_bobber'].includes(itemId)) return 3.5;
     if (['empty_cans', 'broken_glass', 'rag', 'bale_wire'].includes(itemId)) return 1.2;
     if (['microchip', 'batteries', 'pine_resin'].includes(itemId)) return 0.02;
     return 0.4;
@@ -385,7 +386,7 @@ const getBiomeMultiplier = (itemId: string, category: string | undefined, biome:
     b.includes('викривлен') ||
     b.includes('викид')
   ) {
-    if (['astat_shard', 'anomaly_crystal', 'radioactive_dust', 'quantum_capacitor'].includes(itemId)) return 6.0;
+    if (['astat_shard', 'anomaly_crystal', 'radioactive_dust', 'quantum_capacitor','vortex_loop', 'amber_cocoon', 'isotope_vein', 'phantom_compass'].includes(itemId)) return 6.0;
     if (['scrap', 'broken_glass'].includes(itemId)) return 1.5;
     return 0.1;
   }

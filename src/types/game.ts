@@ -72,6 +72,7 @@ export interface InventoryItem {
   count: number;
   value: number;
   desc: string;
+  imageUrl?: string;
 }
 
 export interface RadioMessage {

@@ -11,6 +11,7 @@ import {
   Check
 } from 'lucide-react';
 import type { InventoryItem } from '../types/game';
+import { ItemIcon } from './ItemIcon';
 
 export interface AcquiredLootPayload {
   title?: string;
@@ -107,7 +108,14 @@ export const LootAcquiredPopup: React.FC<LootAcquiredPopupProps> = ({ loot, onCl
                 key={item.id}
                 className="p-3.5 rounded-xl bg-[#111d15] border border-[#26422e] flex items-start gap-3.5"
               >
-                <div className="w-14 h-14 rounded-xl bg-[#08100b] border border-[#2b4d35] flex items-center justify-center shrink-0 shadow-inner">
+                <div className=" rounded-xl bg-[#08100b] border border-[#2b4d35] flex items-center justify-center shrink-0 shadow-inner">
+                  <ItemIcon
+                    id={item.id}
+                    type={item.type}
+                    imageUrl={item.imageUrl}
+                    alt={item.name}
+                    size="lg"
+                  />
                   {itemMeta.icon}
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">
