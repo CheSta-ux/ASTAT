@@ -11,6 +11,7 @@ export type WaterClassification = SectorTerrainData;
 
 const TERRAIN_STORAGE_KEY = 'astat_terrain_cache_v3';
 const radarCache = new Map<string, SectorTerrainData>();
+const tilePromiseCache = new Map<string, Promise<HTMLImageElement | null>>();
 
 try {
   const saved = localStorage.getItem(TERRAIN_STORAGE_KEY);
@@ -47,11 +48,24 @@ const lat2tileFrac = (lat: number, zoom: number) => {
 };
 
 const loadCorsTileImage = (x: number, y: number, z: number): Promise<HTMLImageElement | null> => {
-  return new Promise((resolve) => {
+  const cacheKey = `${z}-${x}-${y}`;
+  const existing = tilePromiseCache.get(cacheKey);
+  if (existing) return existing;
+
+  if (tilePromiseCache.size > 96) {
+    const firstKey = tilePromiseCache.keys().next().value;
+    if (firstKey) tilePromiseCache.delete(firstKey);
+  }
+
+  const promise = new Promise<HTMLImageElement | null>((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
 
-    const timer = setTimeout(() => resolve(null), 2500);
+    const timer = setTimeout(() => {
+      tilePromiseCache.delete(cacheKey);
+      resolve(null);
+    }, 2500);
 
     img.onload = () => {
       clearTimeout(timer);
@@ -61,12 +75,14 @@ const loadCorsTileImage = (x: number, y: number, z: number): Promise<HTMLImageEl
     img.onerror = () => {
       const fallback = new Image();
       fallback.crossOrigin = 'anonymous';
+      fallback.decoding = 'async';
       fallback.onload = () => {
         clearTimeout(timer);
         resolve(fallback);
       };
       fallback.onerror = () => {
         clearTimeout(timer);
+        tilePromiseCache.delete(cacheKey);
         resolve(null);
       };
       fallback.src = `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`;
@@ -74,6 +90,9 @@ const loadCorsTileImage = (x: number, y: number, z: number): Promise<HTMLImageEl
 
     img.src = `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
   });
+
+  tilePromiseCache.set(cacheKey, promise);
+  return promise;
 };
 
 interface PixelVotes {
@@ -85,7 +104,6 @@ interface PixelVotes {
   total: number;
 }
 
-// Аналіз пікселів мапи з виділенням води, лісу, полів, доріг та забудови
 async function sampleTerrainMap(
   sectors: { lat: number; lng: number; key: string }[],
   zoom = 16
@@ -108,9 +126,11 @@ async function sampleTerrainMap(
   const tilesW = maxTileX - minTileX + 1;
   const tilesH = maxTileY - minTileY + 1;
 
+  const canvasW = tilesW * 256;
+  const canvasH = tilesH * 256;
   const canvas = document.createElement('canvas');
-  canvas.width = tilesW * 256;
-  canvas.height = tilesH * 256;
+  canvas.width = canvasW;
+  canvas.height = canvasH;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return results;
 
@@ -134,14 +154,21 @@ async function sampleTerrainMap(
 
   if (validTileCount === 0) return results;
 
+  let pixels: Uint8ClampedArray;
+  try {
+    pixels = ctx.getImageData(0, 0, canvasW, canvasH).data;
+  } catch {
+    return results;
+  }
+
+  const radius = 12;
+  const step = 4;
+
   for (const s of sectors) {
-    const tileFracX = lon2tileFrac(s.lng, zoom);
-    const tileFracY = lat2tileFrac(s.lat, zoom);
+    const localX = (lon2tileFrac(s.lng, zoom) - minTileX) * 256;
+    const localY = (lat2tileFrac(s.lat, zoom) - minTileY) * 256;
 
-    const localX = (tileFracX - minTileX) * 256;
-    const localY = (tileFracY - minTileY) * 256;
-
-    if (localX < 0 || localX >= canvas.width || localY < 0 || localY >= canvas.height) {
+    if (localX < 0 || localX >= canvasW || localY < 0 || localY >= canvasH) {
       continue;
     }
 
@@ -152,47 +179,33 @@ async function sampleTerrainMap(
     let urbanVotes = 0;
     let total = 0;
 
-    const radius = 12;
-    const step = 4;
-
     for (let oy = -radius; oy <= radius; oy += step) {
+      const py = Math.min(canvasH - 1, Math.max(0, Math.round(localY + oy)));
+      const rowOffset = py * canvasW;
+
       for (let ox = -radius; ox <= radius; ox += step) {
-        const px = Math.min(canvas.width - 1, Math.max(0, Math.round(localX + ox)));
-        const py = Math.min(canvas.height - 1, Math.max(0, Math.round(localY + oy)));
+        const px = Math.min(canvasW - 1, Math.max(0, Math.round(localX + ox)));
+        const idx = (rowOffset + px) * 4;
 
-        try {
-          const p = ctx.getImageData(px, py, 1, 1).data;
-          const r = p[0];
-          const g = p[1];
-          const b = p[2];
-          const a = p[3];
+        const a = pixels[idx + 3];
+        if (a < 100) continue;
 
-          if (a < 100) continue;
+        const r = pixels[idx];
+        const g = pixels[idx + 1];
+        const b = pixels[idx + 2];
 
-          // 1. Водойми (синій тон)
-          if (b >= 180 && (b - r) >= 16 && g >= 155) {
-            waterVotes++;
-          }
-          // 2. Ліс / Хащі / Парки / Посадки
-          else if (g > r + 7 && g > b + 10 && g >= 120) {
-            forestVotes++;
-          }
-          // 3. Відкриті поля / луки / рілля
-          else if (g >= r - 2 && g > b + 8 && r >= 165 && g >= 175) {
-            fieldVotes++;
-          }
-          // 4. Автошляхи, траси та путівці (білі/жовтогарячі лінії на OSM)
-          else if ((r >= 235 && g >= 235 && b >= 235) || (r >= 215 && g >= 160 && (r - b) >= 32)) {
-            roadVotes++;
-          }
-          // 5. Капітальна забудова / споруди / промзони
-          else {
-            urbanVotes++;
-          }
-          total++;
-        } catch {
-          // Захист меж
+        if (b >= 180 && b - r >= 16 && g >= 155) {
+          waterVotes++;
+        } else if (g > r + 7 && g > b + 10 && g >= 120) {
+          forestVotes++;
+        } else if (g >= r - 2 && g > b + 8 && r >= 165 && g >= 175) {
+          fieldVotes++;
+        } else if ((r >= 235 && g >= 235 && b >= 235) || (r >= 215 && g >= 160 && r - b >= 32)) {
+          roadVotes++;
+        } else {
+          urbanVotes++;
         }
+        total++;
       }
     }
 
@@ -258,7 +271,7 @@ export async function detectGridWater(
 
     const isSeaLevelWater = typeof elev === 'number' && elev <= 0.5;
     const isWater = isSeaLevelWater || waterRatio >= 0.65;
-    const isCoast = !isWater && (waterRatio >= 0.20 || (typeof elev === 'number' && elev > 0.5 && elev <= 3.5));
+    const isCoast = !isWater && (waterRatio >= 0.2 || (typeof elev === 'number' && elev > 0.5 && elev <= 3.5));
 
     let biome: DetectedBiome = 'forest';
 
@@ -269,7 +282,6 @@ export async function detectGridWater(
     } else if (elev !== null && (elev >= 600 || (elevDiff > 70 && elev > 300))) {
       biome = 'mountain';
     } else if (votes.roadVotes >= 4 && votes.urbanVotes < votes.roadVotes * 2) {
-      // Дорога або путівець, що проходить крізь ліс, поле чи околицю
       biome = 'road';
     } else if (votes.forestVotes >= votes.fieldVotes && votes.forestVotes >= 3) {
       biome = 'forest';
@@ -301,19 +313,13 @@ export async function checkCoordinateIsWater(
   lng: number
 ): Promise<{ isWater: boolean; elevation: number | null }> {
   try {
-    const single = [{ lat, lng, key: `${lat.toFixed(5)}-${lng.toFixed(5)}` }];
-    const res = await detectGridWater(single);
-    const classification = res[single[0].key];
-
-    const elevRes = await fetch(
-      `https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(5)}&longitude=${lng.toFixed(5)}`
-    );
-    const data = elevRes.ok ? await elevRes.json() : {};
-    const elev = Array.isArray(data.elevation) ? data.elevation[0] : null;
+    const key = `${lat.toFixed(5)}-${lng.toFixed(5)}`;
+    const res = await detectGridWater([{ lat, lng, key }]);
+    const classification = res[key];
 
     return {
       isWater: classification ? classification.isWater : false,
-      elevation: elev
+      elevation: classification ? classification.elevation : null
     };
   } catch {
     return { isWater: false, elevation: null };

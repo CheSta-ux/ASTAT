@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import type { WorldEnvironment } from '../../types/game';
 import { FOG_OVERFLOW, latLngToWorldPixel } from './mapHelpers';
 
@@ -13,6 +13,29 @@ interface MapAtmosphereAndFogProps {
   zoom: number;
 }
 
+const createRadialStamp = (
+  radius: number,
+  innerRadius: number,
+  stops: Array<[number, string]>
+): HTMLCanvasElement => {
+  const size = Math.ceil(radius * 2);
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const octx = off.getContext('2d');
+  if (octx) {
+    const grad = octx.createRadialGradient(radius, radius, innerRadius, radius, radius, radius);
+    for (const [offset, color] of stops) {
+      grad.addColorStop(offset, color);
+    }
+    octx.fillStyle = grad;
+    octx.beginPath();
+    octx.arc(radius, radius, radius, 0, Math.PI * 2);
+    octx.fill();
+  }
+  return off;
+};
+
 export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
   environment,
   containerSize,
@@ -25,69 +48,95 @@ export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
+  // Попередній розрахунок світових координат відкритих секторів (лише при відкритті нових клітинок)
+  const exploredWorldPoints = useMemo(() => {
+    const pts: Array<{ x: number; y: number }> = [];
+    for (let i = 0; i < exploredSectors.length; i++) {
+      const parts = exploredSectors[i].split('-');
+      if (parts.length >= 2) {
+        const sLat = parseFloat(parts[0]);
+        const sLng = parseFloat(parts[1]);
+        if (!Number.isNaN(sLat) && !Number.isNaN(sLng)) {
+          pts.push(latLngToWorldPixel(sLat, sLng, zoom));
+        }
+      }
+    }
+    return pts;
+  }, [exploredSectors, zoom]);
+
+  const exploredStamp = useMemo(
+    () =>
+      createRadialStamp(75, 10, [
+        [0, 'rgba(0,0,0,0.7)'],
+        [1, 'rgba(0,0,0,0)']
+      ]),
+    []
+  );
+
+  const campStamp = useMemo(
+    () =>
+      createRadialStamp(100, 15, [
+        [0, 'rgba(0,0,0,0.85)'],
+        [1, 'rgba(0,0,0,0)']
+      ]),
+    []
+  );
+
+  const liveRadarStamp = useMemo(
+    () =>
+      createRadialStamp(liveRadarRadius, Math.round(liveRadarRadius * 0.28), [
+        [0, 'rgba(0,0,0,1)'],
+        [0.7, 'rgba(0,0,0,0.95)'],
+        [1, 'rgba(0,0,0,0)']
+      ]),
+    [liveRadarRadius]
+  );
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const w = containerSize.width + FOG_OVERFLOW * 2;
-    const h = containerSize.height + FOG_OVERFLOW * 2;
-    canvas.width = w;
-    canvas.height = h;
+    const w = Math.max(1, Math.round(containerSize.width + FOG_OVERFLOW * 2));
+    const h = Math.max(1, Math.round(containerSize.height + FOG_OVERFLOW * 2));
 
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = '#030704';
     ctx.fillRect(0, 0, w, h);
 
     ctx.globalCompositeOperation = 'destination-out';
 
-    exploredSectors.forEach((key) => {
-      const parts = key.split('-');
-      if (parts.length >= 2) {
-        const sLat = parseFloat(parts[0]);
-        const sLng = parseFloat(parts[1]);
-        if (!isNaN(sLat) && !isNaN(sLng)) {
-          const wPos = latLngToWorldPixel(sLat, sLng, zoom);
-          const sx = wPos.x - cameraWorld.x + containerSize.width / 2 + FOG_OVERFLOW;
-          const sy = wPos.y - cameraWorld.y + containerSize.height / 2 + FOG_OVERFLOW;
+    const offsetX = -cameraWorld.x + containerSize.width / 2 + FOG_OVERFLOW;
+    const offsetY = -cameraWorld.y + containerSize.height / 2 + FOG_OVERFLOW;
 
-          if (sx > -100 && sx < w + 100 && sy > -100 && sy < h + 100) {
-            const grad = ctx.createRadialGradient(sx, sy, 10, sx, sy, 75);
-            grad.addColorStop(0, 'rgba(0,0,0,0.7)');
-            grad.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(sx, sy, 75, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
+    for (let i = 0; i < exploredWorldPoints.length; i++) {
+      const pt = exploredWorldPoints[i];
+      const sx = pt.x + offsetX;
+      const sy = pt.y + offsetY;
+
+      if (sx > -75 && sx < w + 75 && sy > -75 && sy < h + 75) {
+        ctx.drawImage(exploredStamp, sx - 75, sy - 75);
       }
-    });
+    }
 
     if (campScreen) {
       const campSx = campScreen.x + FOG_OVERFLOW;
       const campSy = campScreen.y + FOG_OVERFLOW;
-      const campGrad = ctx.createRadialGradient(campSx, campSy, 15, campSx, campSy, 100);
-      campGrad.addColorStop(0, 'rgba(0,0,0,0.85)');
-      campGrad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = campGrad;
-      ctx.beginPath();
-      ctx.arc(campSx, campSy, 100, 0, Math.PI * 2);
-      ctx.fill();
+      if (campSx > -100 && campSx < w + 100 && campSy > -100 && campSy < h + 100) {
+        ctx.drawImage(campStamp, campSx - 100, campSy - 100);
+      }
     }
 
     const pSx = playerScreen.x + FOG_OVERFLOW;
     const pSy = playerScreen.y + FOG_OVERFLOW;
-    const innerRadius = Math.round(liveRadarRadius * 0.28);
-    const liveGrad = ctx.createRadialGradient(pSx, pSy, innerRadius, pSx, pSy, liveRadarRadius);
-    liveGrad.addColorStop(0, 'rgba(0,0,0,1)');
-    liveGrad.addColorStop(0.7, 'rgba(0,0,0,0.95)');
-    liveGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = liveGrad;
-    ctx.beginPath();
-    ctx.arc(pSx, pSy, liveRadarRadius, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.drawImage(liveRadarStamp, pSx - liveRadarRadius, pSy - liveRadarRadius);
 
     ctx.globalCompositeOperation = 'source-over';
   }, [
@@ -99,9 +148,11 @@ export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
     campScreen?.y,
     playerScreen.x,
     playerScreen.y,
-    exploredSectors,
-    liveRadarRadius,
-    zoom
+    exploredWorldPoints,
+    exploredStamp,
+    campStamp,
+    liveRadarStamp,
+    liveRadarRadius
   ]);
 
   return (
@@ -109,7 +160,7 @@ export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
       {environment && (
         <div className="absolute inset-0 pointer-events-none z-[5] overflow-hidden">
           {environment.dayPhase === 'night' && (
-            <div className="absolute inset-0 bg-[#030b14]/45 mix-blend-multiply" />
+            <div className="absolute inset-0 bg-[#030b14]/45" />
           )}
           {(environment.dayPhase === 'dawn' || environment.dayPhase === 'dusk') && (
             <div className="absolute inset-0 bg-amber-950/20" />
@@ -119,7 +170,7 @@ export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
           )}
           {(environment.weatherCategory === 'rain' || environment.weatherCategory === 'storm') && (
             <div
-              className="absolute inset-0 opacity-35 animate-pulse"
+              className="absolute inset-0 opacity-35"
               style={{
                 backgroundImage:
                   'repeating-linear-gradient(108deg, transparent 0px, transparent 14px, rgba(125, 211, 252, 0.35) 15px, transparent 16px)'
@@ -128,7 +179,7 @@ export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
           )}
           {environment.weatherCategory === 'snow' && (
             <div
-              className="absolute inset-0 opacity-40 animate-pulse"
+              className="absolute inset-0 opacity-40"
               style={{
                 backgroundImage:
                   'radial-gradient(circle, rgba(240, 249, 255, 0.75) 1px, transparent 1.5px)',
@@ -150,20 +201,30 @@ export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
         }}
         className="pointer-events-none z-10 opacity-95"
       />
-      
-      {/* Обертовий тактичний промінь сканера в межах радіуса живого огляду */}
+
+      {/* Обертовий промінь сканера на GPU-композиції без перерахунку layout */}
       <div
         style={{
           position: 'absolute',
-          left: playerScreen.x - liveRadarRadius,
-          top: playerScreen.y - liveRadarRadius,
+          left: 0,
+          top: 0,
           width: liveRadarRadius * 2,
           height: liveRadarRadius * 2,
-          background:
-            'conic-gradient(from 0deg, rgba(52, 211, 153, 0.16) 0deg, rgba(52, 211, 153, 0.03) 42deg, transparent 75deg)'
+          transform: `translate3d(${Math.round(playerScreen.x - liveRadarRadius)}px, ${Math.round(
+            playerScreen.y - liveRadarRadius
+          )}px, 0)`,
+          willChange: 'transform'
         }}
-        className="pointer-events-none z-[11] rounded-full border border-emerald-500/20 animate-[spin_9s_linear_infinite]"
-      />
+        className="pointer-events-none z-[11]"
+      >
+        <div
+          style={{
+            background:
+              'conic-gradient(from 0deg, rgba(52, 211, 153, 0.16) 0deg, rgba(52, 211, 153, 0.03) 42deg, transparent 75deg)'
+          }}
+          className="w-full h-full rounded-full border border-emerald-500/20 animate-[spin_9s_linear_infinite]"
+        />
+      </div>
     </>
   );
 });
