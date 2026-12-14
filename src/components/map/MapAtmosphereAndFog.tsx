@@ -7,6 +7,9 @@ interface MapAtmosphereAndFogProps {
   containerSize: { width: number; height: number };
   cameraWorld: { x: number; y: number };
   campScreen: { x: number; y: number } | null;
+  /** Стабільний центр радара поточного сектора (не смикає Canvas під час анімації маршу) */
+  radarCenterScreen: { x: number; y: number };
+  /** Жива екранна позиція маркера гравця для GPU-променя сканера */
   playerScreen: { x: number; y: number };
   exploredSectors: string[];
   liveRadarRadius: number;
@@ -41,6 +44,7 @@ export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
   containerSize,
   cameraWorld,
   campScreen,
+  radarCenterScreen,
   playerScreen,
   exploredSectors,
   liveRadarRadius,
@@ -48,7 +52,6 @@ export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  // Попередній розрахунок світових координат відкритих секторів (лише при відкритті нових клітинок)
   const exploredWorldPoints = useMemo(() => {
     const pts: Array<{ x: number; y: number }> = [];
     for (let i = 0; i < exploredSectors.length; i++) {
@@ -122,7 +125,7 @@ export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
       const sy = pt.y + offsetY;
 
       if (sx > -75 && sx < w + 75 && sy > -75 && sy < h + 75) {
-        ctx.drawImage(exploredStamp, sx - 75, sy - 75);
+        ctx.drawImage(exploredStamp, Math.round(sx - 75), Math.round(sy - 75));
       }
     }
 
@@ -130,13 +133,17 @@ export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
       const campSx = campScreen.x + FOG_OVERFLOW;
       const campSy = campScreen.y + FOG_OVERFLOW;
       if (campSx > -100 && campSx < w + 100 && campSy > -100 && campSy < h + 100) {
-        ctx.drawImage(campStamp, campSx - 100, campSy - 100);
+        ctx.drawImage(campStamp, Math.round(campSx - 100), Math.round(campSy - 100));
       }
     }
 
-    const pSx = playerScreen.x + FOG_OVERFLOW;
-    const pSy = playerScreen.y + FOG_OVERFLOW;
-    ctx.drawImage(liveRadarStamp, pSx - liveRadarRadius, pSy - liveRadarRadius);
+    const rSx = radarCenterScreen.x + FOG_OVERFLOW;
+    const rSy = radarCenterScreen.y + FOG_OVERFLOW;
+    ctx.drawImage(
+      liveRadarStamp,
+      Math.round(rSx - liveRadarRadius),
+      Math.round(rSy - liveRadarRadius)
+    );
 
     ctx.globalCompositeOperation = 'source-over';
   }, [
@@ -146,8 +153,8 @@ export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
     cameraWorld.y,
     campScreen?.x,
     campScreen?.y,
-    playerScreen.x,
-    playerScreen.y,
+    radarCenterScreen.x,
+    radarCenterScreen.y,
     exploredWorldPoints,
     exploredStamp,
     campStamp,
@@ -202,7 +209,7 @@ export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
         className="pointer-events-none z-10 opacity-95"
       />
 
-      {/* Обертовий промінь сканера на GPU-композиції без перерахунку layout */}
+      {/* Обертовий промінь сканера на чистому GPU-шарі */}
       <div
         style={{
           position: 'absolute',
@@ -220,7 +227,7 @@ export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
         <div
           style={{
             background:
-              'conic-gradient(from 0deg, rgba(52, 211, 153, 0.16) 0deg, rgba(52, 211, 153, 0.03) 42deg, transparent 75deg)'
+              'conic-gradient(from 0deg, rgba(52, 211, 153, 0.15) 0deg, rgba(52, 211, 153, 0.03) 42deg, transparent 75deg)'
           }}
           className="w-full h-full rounded-full border border-emerald-500/20 animate-[spin_9s_linear_infinite]"
         />

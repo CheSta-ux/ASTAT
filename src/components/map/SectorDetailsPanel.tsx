@@ -91,9 +91,11 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
 }) => {
   const notEnoughHunger = Boolean(routeEstimates && playerHunger < routeEstimates.hungerCost);
 
+  if (expedition) return null;
+
   return (
     <div className="lg:hidden mt-2 z-30">
-      {!expedition && selectedTarget && !isSelectedCurrent && routeEstimates && (
+      {selectedTarget && !isSelectedCurrent && routeEstimates && (
         <div className="p-2.5 bg-[#121c15] border border-amber-500/80 rounded-lg shadow-2xl flex items-center justify-between gap-2 animate-in fade-in slide-in-from-bottom-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 truncate">
@@ -132,7 +134,7 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
                   targetSectorData: selectedTarget.data
                 } as any)
               }
-              className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs rounded-md shadow-lg flex items-center gap-1.5 shrink-0 active:scale-95 transition"
+              className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs rounded-md shadow-lg flex items-center gap-1.5 shrink-0 active:scale-95 transition cursor-pointer"
             >
               <Footprints className="w-3.5 h-3.5 shrink-0" />
               <span>{selectedTarget.isFog ? 'Розвідка' : 'Марш'}</span>
@@ -141,7 +143,7 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
         </div>
       )}
 
-      {!expedition && (!selectedTarget || isSelectedCurrent) && (
+      {(!selectedTarget || isSelectedCurrent) && (
         <div className="space-y-2">
           {nearbyPlayers.length > 0 && (
             <div className="px-2.5 py-1.5 rounded-lg bg-[#101f15] border border-emerald-600/70 flex items-center justify-between gap-2 text-[11px]">
@@ -159,7 +161,7 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
             <button
               type="button"
               onClick={() => onClaimOwnStash(currentOwnStash)}
-              className="w-full py-2.5 px-3 bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs rounded-lg flex items-center justify-center gap-2 shadow-lg active:scale-95 transition animate-pulse"
+              className="w-full py-2.5 px-3 bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs rounded-lg flex items-center justify-center gap-2 shadow-lg active:scale-95 transition animate-pulse cursor-pointer"
             >
               <Archive className="w-4 h-4 shrink-0" />
               <span>
@@ -173,7 +175,7 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
             <button
               type="button"
               onClick={onRest}
-              className="w-full py-2.5 px-3 bg-[#16271c] hover:bg-[#203828] border border-[#2a4732] text-emerald-200 font-bold text-xs rounded flex items-center justify-center gap-1.5 active:scale-95 transition shadow"
+              className="w-full py-2.5 px-3 bg-[#16271c] hover:bg-[#203828] border border-[#2a4732] text-emerald-200 font-bold text-xs rounded flex items-center justify-center gap-1.5 active:scale-95 transition shadow cursor-pointer"
             >
               <Bed className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>Відпочити біля вогнища</span>
@@ -184,15 +186,15 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
                 type="button"
                 onClick={onSearch}
                 disabled={Boolean(currentForeignCamp) || currentSearchStatus.isDepleted}
-                className="py-2 px-2 bg-[#1b3321] hover:bg-[#25462e] disabled:bg-[#121c15] disabled:text-[#455749] border border-[#376342] disabled:border-[#1d2a1f] text-emerald-100 font-bold text-xs rounded flex items-center justify-center gap-1.5 shadow active:scale-95 transition"
+                className="py-2 px-2 bg-[#1b3321] hover:bg-[#25462e] disabled:bg-[#121c15] disabled:text-[#455749] border border-[#376342] disabled:border-[#1d2a1f] text-emerald-100 font-bold text-xs rounded flex items-center justify-center gap-1.5 shadow active:scale-95 transition cursor-pointer disabled:cursor-not-allowed"
               >
                 <Eye className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   {currentForeignCamp
                     ? 'Чужий табір'
                     : currentSearchStatus.isDepleted
-                    ? 'Виснажено'
-                    : 'Огляд (-4%)'}
+                    ? `Кулдаун ${formatCooldownTimer(currentSearchStatus.cooldownRemainingMs)}`
+                    : `Огляд (${currentSearchStatus.searchesLeft}/4 • -4%)`}
                 </span>
               </button>
 
@@ -207,7 +209,7 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
                     ? `Перенести табір (${relocateCampCost} схем + 1 багаття)`
                     : 'Розбити табір (1 багаття)'
                 }
-                className="py-2 px-2 bg-[#16271c] hover:bg-[#203828] disabled:bg-[#121c15] disabled:text-[#455749] border border-[#2a4732] disabled:border-[#1d2920] text-emerald-300 font-semibold text-xs rounded flex items-center justify-center gap-1.5 active:scale-95 transition"
+                className="py-2 px-2 bg-[#16271c] hover:bg-[#203828] disabled:bg-[#121c15] disabled:text-[#455749] border border-[#2a4732] disabled:border-[#1d2920] text-emerald-300 font-semibold text-xs rounded flex items-center justify-center gap-1.5 active:scale-95 transition cursor-pointer disabled:cursor-not-allowed"
               >
                 <Tent className="w-3.5 h-3.5 shrink-0" />
                 <span>
@@ -281,8 +283,9 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
 }) => {
   const notEnoughHunger = Boolean(routeEstimates && playerHunger < routeEstimates.hungerCost);
 
+  // На смартфонах (< 1024px) усе керування та живий індикатор маршу вже вбудовані в сам блок карти — не дублюємо панель знизу!
   return (
-    <div className="bg-[#101712] border border-[#233327] rounded-lg p-3.5 sm:p-4 flex flex-col justify-between shadow-xl">
+    <div className="hidden lg:flex bg-[#101712] border border-[#233327] rounded-lg p-3.5 sm:p-4 flex-col justify-between shadow-xl">
       {expedition && transitProgress && expeditionTargetCoords ? (
         <div className="space-y-2.5 animate-in fade-in duration-200">
           <div className="flex items-center justify-between gap-2">
@@ -305,7 +308,7 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
                 <button
                   type="button"
                   onClick={onOpenAfkModal}
-                  className="px-2.5 py-1 bg-[#1a3321] hover:bg-[#25462f] border border-[#3b6b46] rounded text-[11px] font-bold text-emerald-200 transition active:scale-95"
+                  className="px-2.5 py-1 bg-[#1a3321] hover:bg-[#25462f] border border-[#3b6b46] rounded text-[11px] font-bold text-emerald-200 transition active:scale-95 cursor-pointer"
                 >
                   Деталі
                 </button>
@@ -369,7 +372,7 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
               <button
                 type="button"
                 onClick={() => onClaimOwnStash(currentOwnStash)}
-                className="w-full py-2.5 px-3 bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs rounded transition flex items-center justify-center gap-2 shadow-lg animate-pulse"
+                className="w-full py-2.5 px-3 bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs rounded transition flex items-center justify-center gap-2 shadow-lg animate-pulse cursor-pointer"
               >
                 <Archive className="w-4 h-4 shrink-0" />
                 <span>
@@ -383,7 +386,7 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
               <button
                 type="button"
                 onClick={onRest}
-                className="w-full py-2.5 px-3 bg-[#1c3624] hover:bg-[#264a31] border border-[#386b47] text-emerald-200 text-xs font-bold rounded transition flex items-center justify-center gap-2 shadow"
+                className="w-full py-2.5 px-3 bg-[#1c3624] hover:bg-[#264a31] border border-[#386b47] text-emerald-200 text-xs font-bold rounded transition flex items-center justify-center gap-2 shadow cursor-pointer"
               >
                 <Bed className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>Відпочити біля вогнища</span>
@@ -394,7 +397,7 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
                   type="button"
                   onClick={onSearch}
                   disabled={Boolean(currentForeignCamp) || currentSearchStatus.isDepleted}
-                  className="w-full py-2.5 px-3 bg-[#1e3825] hover:bg-[#2b5135] disabled:bg-[#17221a] disabled:text-[#55695a] border border-[#3b6e47] disabled:border-[#223126] text-emerald-100 font-bold text-xs rounded transition flex items-center justify-center gap-2 shadow"
+                  className="w-full py-2.5 px-3 bg-[#1e3825] hover:bg-[#2b5135] disabled:bg-[#17221a] disabled:text-[#55695a] border border-[#3b6e47] disabled:border-[#223126] text-emerald-100 font-bold text-xs rounded transition flex items-center justify-center gap-2 shadow cursor-pointer disabled:cursor-not-allowed"
                 >
                   <Eye className="w-4 h-4 shrink-0" />
                   <span>
@@ -410,7 +413,7 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
                   type="button"
                   onClick={onRelocateCamp}
                   disabled={!hasCampfire || Boolean(currentForeignCamp)}
-                  className="w-full py-2 px-3 bg-[#17261d] hover:bg-[#22382b] disabled:bg-[#131c15] disabled:text-[#4d5e52] border border-[#284732] disabled:border-[#1d2920] text-xs font-semibold rounded text-emerald-300 transition flex items-center justify-center gap-1.5"
+                  className="w-full py-2 px-3 bg-[#17261d] hover:bg-[#22382b] disabled:bg-[#131c15] disabled:text-[#4d5e52] border border-[#284732] disabled:border-[#1d2920] text-xs font-semibold rounded text-emerald-300 transition flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
                 >
                   {!hasCampfire ? (
                     <>
@@ -432,7 +435,6 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
               </>
             )}
 
-            {/* Інші активні вцілілі в межах поточного сектора (< 50 м) */}
             {nearbyPlayers.length > 0 && (
               <div className="mt-3 p-2.5 rounded-lg bg-[#111f16] border border-emerald-600/70 space-y-2">
                 <div className="text-[10px] uppercase tracking-wider text-sky-300 font-bold flex items-center justify-between">
@@ -485,7 +487,6 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
         </div>
       )}
 
-      {/* Деталі обраної цілі */}
       {!expedition && selectedTarget ? (
         isSelectedCurrent ? (
           <div className="mt-4 pt-3 border-t border-[#233327] bg-[#141d16] p-3 rounded border border-[#2c4232]">
@@ -576,7 +577,7 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
                     targetSectorData: selectedTarget.data
                   } as any)
                 }
-                className="w-full mt-2.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-black font-bold text-xs rounded transition flex items-center justify-center gap-2 shadow-lg active:scale-98"
+                className="w-full mt-2.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-black font-bold text-xs rounded transition flex items-center justify-center gap-2 shadow-lg active:scale-98 cursor-pointer"
               >
                 <Footprints className="w-4 h-4 shrink-0" />
                 <span>{selectedTarget.isFog ? 'Розпочати розвідку' : 'Почати марш'}</span>

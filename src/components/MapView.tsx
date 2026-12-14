@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   MapPin,
   Tent,
@@ -20,6 +20,7 @@ import type {
   NotificationState,
   OtherPlayerCamp,
   PlayerStats,
+  SectorDefinition,
   SectorStash,
   WorldEnvironment
 } from '../types/game';
@@ -37,6 +38,138 @@ import { MapAtmosphereAndFog } from './map/MapAtmosphereAndFog';
 import { MobileQuickActions, SectorDetailsSidebar } from './map/SectorDetailsPanel';
 import { useMapGridAndCamera } from '../hooks/useMapGridAndCamera';
 import { soundEngine } from '../utils/soundEngine';
+
+interface SectorMarkerItemProps {
+  sectorKey: string;
+  screenX: number;
+  screenY: number;
+  icon: SectorDefinition['icon'];
+  distanceMeters: number;
+  isFog: boolean;
+  isSelected: boolean;
+  isExpeditionDestination: boolean;
+  isDepleted: boolean;
+  searchesLeft: number;
+  isLiveRadar: boolean;
+  isEverExplored: boolean;
+  isScanning: boolean;
+  isBlockedWater: boolean;
+}
+
+// Мемоізований маркер сектора на GPU translate3d (не ререндериться під час плавного руху гравця по лінії маршу)
+const SectorMarkerItem = React.memo<SectorMarkerItemProps>(({
+  screenX,
+  screenY,
+  icon,
+  distanceMeters,
+  isFog,
+  isSelected,
+  isExpeditionDestination,
+  isDepleted,
+  searchesLeft,
+  isLiveRadar,
+  isEverExplored,
+  isScanning,
+  isBlockedWater
+}) => {
+  if (isFog) {
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          transform: `translate3d(${screenX}px, ${screenY}px, 0) translate(-50%, -50%)`,
+          zIndex: 25
+        }}
+        className="pointer-events-none flex flex-col items-center justify-center"
+      >
+        <div
+          className={`w-10 h-10 rounded-full border-2 flex items-center justify-center ${
+            isExpeditionDestination
+              ? 'border-amber-400 bg-amber-500/25 shadow-[0_0_14px_rgba(245,158,11,0.75)] animate-pulse'
+              : 'border-yellow-400 bg-yellow-400/15 shadow-[0_0_12px_rgba(250,204,21,0.65)] animate-pulse'
+          }`}
+        >
+          {isExpeditionDestination ? (
+            <MapPin className="w-5 h-5 text-amber-300" />
+          ) : (
+            <HelpCircle className="w-5 h-5 text-yellow-300" />
+          )}
+        </div>
+        <span
+          className={`text-[9.5px] font-mono font-bold mt-0.5 px-1 rounded bg-black/75 leading-tight ${
+            isExpeditionDestination ? 'text-amber-300' : 'text-yellow-300'
+          }`}
+        >
+          {isExpeditionDestination ? `ЦІЛЬ • ${distanceMeters}м` : `${distanceMeters}м`}
+        </span>
+      </div>
+    );
+  }
+
+  const isPartiallySearched = searchesLeft < 4 && !isDepleted;
+  const isDimmedMemory = !isLiveRadar && isEverExplored;
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        transform: `translate3d(${screenX}px, ${screenY}px, 0) translate(-50%, -50%)`
+      }}
+      className={`pointer-events-none flex flex-col items-center justify-center ${
+        isDimmedMemory ? 'opacity-60' : ''
+      }`}
+    >
+      <div className="relative flex items-center justify-center">
+        {isSelected && (
+          <div className="absolute w-10 h-10 rounded-full border-2 border-yellow-400 bg-yellow-400/15 shadow-[0_0_12px_rgba(250,204,21,0.65)]" />
+        )}
+        {isExpeditionDestination && (
+          <div className="absolute w-10 h-10 rounded-full border-2 border-amber-400 bg-amber-500/25 shadow-[0_0_14px_rgba(245,158,11,0.75)] animate-pulse" />
+        )}
+
+        <div className="relative z-10 flex items-center justify-center p-1.5 rounded-full bg-black/45">
+          {isExpeditionDestination ? (
+            <MapPin className="w-5 h-5 text-amber-300" />
+          ) : isScanning ? (
+            <Radio className="w-4 h-4 text-emerald-500/50" />
+          ) : (
+            <SectorTacticalIcon icon={icon} className="w-5 h-5" />
+          )}
+        </div>
+
+        {isDepleted && (
+          <span className="absolute -top-1 -right-1 text-rose-400 bg-black/90 rounded-full p-0.5">
+            <Lock className="w-2.5 h-2.5" />
+          </span>
+        )}
+        {isPartiallySearched && (
+          <span className="absolute -top-1.5 -left-1 text-[7px] text-amber-300 font-mono font-bold px-1 rounded-full bg-black/90 border border-amber-600/80">
+            {searchesLeft}
+          </span>
+        )}
+        {isBlockedWater && <span className="absolute -bottom-1 -left-1 text-[8px]">🌊</span>}
+      </div>
+
+      <span
+        className={`mt-0.5 text-[8px] font-mono font-bold leading-none px-1 py-0.2 rounded bg-black/70 whitespace-nowrap ${
+          isExpeditionDestination
+            ? 'text-amber-300'
+            : isSelected
+            ? 'text-yellow-300'
+            : isDepleted
+            ? 'text-rose-400'
+            : 'text-emerald-400/85'
+        }`}
+      >
+        {isExpeditionDestination ? `ЦІЛЬ • ${distanceMeters}м` : `${distanceMeters}м`}
+      </span>
+    </div>
+  );
+});
 
 interface MapViewProps {
   coords: Coordinates;
@@ -135,6 +268,17 @@ export const MapView: React.FC<MapViewProps> = ({
     zoom
   });
 
+  // Стабільний центр радара поточного сектора (щоб Canvas туману війни не перемальовувався 12 разів/сек під час маршу)
+  const radarCenterScreen = useMemo(() => {
+    if (transitRouteScreens) return transitRouteScreens.start;
+    return playerScreen;
+  }, [transitRouteScreens, playerScreen]);
+
+  // Швидкий ключ обраної цілі замість Haversine у циклі по кожному сектору
+  const selectedKey = selectedTarget
+    ? `${selectedTarget.lat.toFixed(5)}-${selectedTarget.lng.toFixed(5)}`
+    : null;
+
   const handleMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (hasMovedRef.current || expedition) return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -146,20 +290,30 @@ export const MapView: React.FC<MapViewProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 flex-1">
-      <div className="lg:col-span-2 bg-[#060a08] border border-[#233327] rounded-lg p-2.5 sm:p-4 flex flex-col justify-between shadow-2xl relative h-[74dvh] min-h-[460px] sm:h-[600px] lg:h-auto lg:min-h-[660px]">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 sm:gap-4 flex-1">
+      <div className="lg:col-span-2 bg-[#060a08] border border-[#233327] rounded-lg p-2.5 sm:p-4 flex flex-col justify-between shadow-2xl relative h-[70dvh] min-h-[430px] sm:h-[600px] lg:h-auto lg:min-h-[650px]">
         {/* Верхня панель карти */}
         <div className="flex items-center justify-between gap-1.5 mb-2 text-xs z-30">
-          <div className="flex items-center gap-1.5 text-emerald-300 font-bold bg-[#08100b]/90 px-2 py-1 rounded border border-[#203a27] backdrop-blur-md shadow-md text-[10px] sm:text-xs min-w-0 truncate">
-            <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span className="truncate">
-              {coords.lat.toFixed(4)}°, {coords.lng.toFixed(4)}°
-            </span>
-            {isPanned && (
-              <span className="hidden sm:inline text-amber-400 ml-1 text-[9px] font-mono">
-                (Огляд: {cameraLatLng.lat.toFixed(4)}°)
+          <div className="flex items-center gap-1.5 min-w-0">
+            <div className="flex items-center gap-1.5 text-emerald-300 font-bold bg-[#08100b]/90 px-2 py-1 rounded border border-[#203a27] shadow-md text-[10px] sm:text-xs min-w-0 truncate">
+              <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="truncate">
+                {coords.lat.toFixed(4)}°, {coords.lng.toFixed(4)}°
               </span>
-            )}
+              {isPanned && (
+                <span className="hidden sm:inline text-amber-400 ml-1 text-[9px] font-mono">
+                  (Огляд: {cameraLatLng.lat.toFixed(4)}°)
+                </span>
+              )}
+            </div>
+
+            <div
+              title="Поточний радіус живого радара"
+              className="hidden xs:flex sm:flex items-center gap-1 text-[#8fb098] bg-[#08100b]/90 px-2 py-1 rounded border border-[#1d3323] text-[10px] font-mono shrink-0"
+            >
+              <Radio className="w-3 h-3 text-emerald-400 shrink-0" />
+              <span>{liveRadarRadius}м</span>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -167,7 +321,7 @@ export const MapView: React.FC<MapViewProps> = ({
               <button
                 type="button"
                 onClick={centerOnPlayer}
-                className="flex items-center gap-1 bg-[#1a2e20] hover:bg-[#25462f] border border-[#376943] text-emerald-300 px-2 py-1 rounded text-[10px] font-bold transition active:scale-95 shadow-md"
+                className="flex items-center gap-1 bg-[#1a2e20] hover:bg-[#25462f] border border-[#376943] text-emerald-300 px-2 py-1 rounded text-[10px] font-bold transition active:scale-95 shadow-md cursor-pointer"
               >
                 <LocateFixed className="w-3 h-3 text-emerald-400" />
                 <span>Мене</span>
@@ -179,7 +333,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 type="button"
                 onClick={centerOnCamp}
                 title="Перейти камерою до Табору"
-                className="flex items-center gap-1 text-[#9cb8a4] hover:text-emerald-300 bg-[#08100b]/90 hover:bg-[#122216] px-2 py-1 rounded border border-[#203a27] hover:border-emerald-500/80 backdrop-blur-md shadow-md text-[10px] sm:text-xs transition active:scale-95 cursor-pointer"
+                className="flex items-center gap-1 text-[#9cb8a4] hover:text-emerald-300 bg-[#08100b]/90 hover:bg-[#122216] px-2 py-1 rounded border border-[#203a27] hover:border-emerald-500/80 shadow-md text-[10px] sm:text-xs transition active:scale-95 cursor-pointer"
               >
                 <Tent className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span className="hidden sm:inline">База: {campCoords.lat.toFixed(4)}°</span>
@@ -203,21 +357,30 @@ export const MapView: React.FC<MapViewProps> = ({
           onPointerCancel={handlePointerUp}
           onClick={handleMapClick}
           onWheel={handleWheel}
+          style={{ contain: 'layout paint size' }}
           className="relative w-full flex-1 rounded-lg overflow-hidden border border-[#1b2b20] bg-[#030604] shadow-inner select-none touch-none cursor-grab active:cursor-grabbing"
         >
-          {/* 1. Підкладка OpenTopoMap */}
-          <div className="absolute inset-0 pointer-events-none">
-            {visibleTiles.map((t) => (
-              <img
-                key={t.key}
-                src={`https://tile.opentopomap.org/${zoom}/${t.x}/${t.y}.png`}
-                alt="topo"
-                className="absolute w-[256px] h-[256px] object-cover filter invert hue-rotate-180 brightness-85 contrast-125 pointer-events-none"
-                style={{ left: t.left, top: t.top }}
-                loading="eager"
-                draggable={false}
-              />
-            ))}
+          {/* 1. Підкладка OpenTopoMap: єдиний композитний шар фільтра замість фільтра на кожному тайлі + 3 піддомени */}
+          <div
+            style={{ willChange: 'contents' }}
+            className="absolute inset-0 pointer-events-none filter invert hue-rotate-180 brightness-85 contrast-125"
+          >
+            {visibleTiles.map((t) => {
+              const sub = (t as { sub?: string }).sub || 'a';
+              return (
+                <img
+                  key={t.key}
+                  src={`https://${sub}.tile.opentopomap.org/${zoom}/${t.x}/${t.y}.png`}
+                  alt=""
+                  decoding="async"
+                  draggable={false}
+                  className="absolute left-0 top-0 w-[256px] h-[256px] max-w-none pointer-events-none"
+                  style={{
+                    transform: `translate3d(${t.left}px, ${t.top}px, 0)`
+                  }}
+                />
+              );
+            })}
           </div>
 
           {/* 2. Атмосферні ефекти та туман війни */}
@@ -226,6 +389,7 @@ export const MapView: React.FC<MapViewProps> = ({
             containerSize={containerSize}
             cameraWorld={cameraWorld}
             campScreen={campScreen}
+            radarCenterScreen={radarCenterScreen}
             playerScreen={playerScreen}
             exploredSectors={exploredSectors}
             liveRadarRadius={liveRadarRadius}
@@ -238,7 +402,6 @@ export const MapView: React.FC<MapViewProps> = ({
               className="absolute inset-0 w-full h-full pointer-events-none z-[24]"
               viewBox={`0 0 ${containerSize.width} ${containerSize.height}`}
             >
-              {/* Залишок шляху (пунктир від поточної позиції до цілі Б) */}
               <line
                 x1={transitRouteScreens.current.x}
                 y1={transitRouteScreens.current.y}
@@ -250,7 +413,6 @@ export const MapView: React.FC<MapViewProps> = ({
                 strokeLinecap="round"
                 opacity="0.9"
               />
-              {/* Пройдена частина шляху (суцільна лінія від точки А до маркера гравця) */}
               <line
                 x1={transitRouteScreens.start.x}
                 y1={transitRouteScreens.start.y}
@@ -261,7 +423,6 @@ export const MapView: React.FC<MapViewProps> = ({
                 strokeLinecap="round"
                 opacity="0.95"
               />
-              {/* Точка старту А */}
               <circle
                 cx={transitRouteScreens.start.x}
                 cy={transitRouteScreens.start.y}
@@ -270,7 +431,6 @@ export const MapView: React.FC<MapViewProps> = ({
                 stroke="#34d399"
                 strokeWidth="2"
               />
-              {/* Точка призначення Б */}
               <circle
                 cx={transitRouteScreens.dest.x}
                 cy={transitRouteScreens.dest.y}
@@ -279,7 +439,6 @@ export const MapView: React.FC<MapViewProps> = ({
                 stroke="#f59e0b"
                 strokeWidth="2"
               />
-              {/* Рухомий маячок гравця рівно на стику ліній */}
               <circle
                 cx={transitRouteScreens.current.x}
                 cy={transitRouteScreens.current.y}
@@ -298,22 +457,25 @@ export const MapView: React.FC<MapViewProps> = ({
             </svg>
           )}
 
-          {/* 3. Тактичні маркери */}
+          {/* 3. Тактичні маркери на GPU translate3d */}
           <div className="absolute inset-0 pointer-events-none z-20">
             {/* Рухомий маркер гравця */}
             <div
               style={{
                 position: 'absolute',
-                left: playerScreen.x,
-                top: expedition ? playerScreen.y + 15 : playerScreen.y,
-                transform: 'translate(-50%, -50%)',
-                zIndex: 35
+                left: 0,
+                top: 0,
+                transform: `translate3d(${Math.round(playerScreen.x)}px, ${Math.round(
+                  expedition ? playerScreen.y + 15 : playerScreen.y
+                )}px, 0) translate(-50%, -50%)`,
+                zIndex: 35,
+                willChange: 'transform'
               }}
               className="pointer-events-none flex flex-col items-center justify-center"
             >
               {expedition ? (
                 transitProgress && (
-                  <span className="text-[8.5px] font-mono font-bold text-amber-200 bg-[#0d120e]/90 px-1.5 py-0.5 rounded border border-amber-500/70 leading-none shadow whitespace-nowrap">
+                  <span className="text-[8.5px] font-mono font-bold text-amber-200 bg-[#0d120e]/95 px-1.5 py-0.5 rounded border border-amber-500/70 leading-none shadow whitespace-nowrap">
                     {transitProgress.percent}%
                   </span>
                 )
@@ -323,20 +485,20 @@ export const MapView: React.FC<MapViewProps> = ({
                     {arrivalPulse && (
                       <div className="absolute w-16 h-16 rounded-full border-2 border-emerald-300 bg-emerald-400/25 animate-ping" />
                     )}
-                    <div className="absolute w-12 h-12 rounded-full border border-emerald-400 bg-emerald-500/20 shadow-[0_0_20px_rgba(16,185,129,0.7)] animate-pulse" />
+                    <div className="absolute w-12 h-12 rounded-full border border-emerald-400 bg-emerald-500/20 shadow-[0_0_16px_rgba(16,185,129,0.65)] animate-pulse" />
                     <div
-                      className={`relative z-10 p-2 rounded-full bg-[#08150d] border border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.9)] transition-transform duration-300 ${
+                      className={`relative z-10 p-2 rounded-full bg-[#08150d] border border-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.85)] transition-transform duration-300 ${
                         arrivalPulse ? 'scale-110' : 'scale-100'
                       }`}
                     >
                       {isAtCamp ? (
                         <Tent className="w-5 h-5 text-emerald-300" />
                       ) : (
-                        <Crosshair className="w-5 h-5 text-emerald-300 animate-spin-slow" />
+                        <Crosshair className="w-5 h-5 text-emerald-300" />
                       )}
                     </div>
                   </div>
-                  <span className="text-[9.5px] font-mono font-bold text-emerald-300 bg-[#06120a]/90 px-1.5 py-0.5 rounded border border-emerald-700/80 mt-1 shadow drop-shadow whitespace-nowrap">
+                  <span className="text-[9.5px] font-mono font-bold text-emerald-300 bg-[#06120a]/95 px-1.5 py-0.5 rounded border border-emerald-700/80 mt-1 shadow whitespace-nowrap">
                     {isAtCamp ? 'ТАБІР (ВИ ТУТ)' : 'ВИ ТУТ'}
                   </span>
                 </>
@@ -348,20 +510,22 @@ export const MapView: React.FC<MapViewProps> = ({
               <div
                 style={{
                   position: 'absolute',
-                  left: campScreen.x,
-                  top: campScreen.y,
-                  transform: 'translate(-50%, -50%)',
+                  left: 0,
+                  top: 0,
+                  transform: `translate3d(${Math.round(campScreen.x)}px, ${Math.round(
+                    campScreen.y
+                  )}px, 0) translate(-50%, -50%)`,
                   zIndex: 30
                 }}
                 className="pointer-events-none flex flex-col items-center justify-center"
               >
                 <div className="relative flex items-center justify-center">
-                  <div className="absolute w-12 h-12 rounded-full border border-emerald-400/90 bg-emerald-500/20 shadow-[0_0_20px_rgba(52,211,153,0.7)] animate-pulse" />
-                  <div className="relative z-10 p-2 rounded-full bg-[#08150d] border border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.8)]">
+                  <div className="absolute w-12 h-12 rounded-full border border-emerald-400/90 bg-emerald-500/20 animate-pulse" />
+                  <div className="relative z-10 p-2 rounded-full bg-[#08150d] border border-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.75)]">
                     <Tent className="w-5 h-5 text-emerald-300" />
                   </div>
                 </div>
-                <span className="text-[8px] font-mono font-bold text-emerald-300 bg-[#06120a]/90 px-1.5 py-0.5 rounded border border-emerald-700/80 mt-1 shadow drop-shadow whitespace-nowrap">
+                <span className="text-[8px] font-mono font-bold text-emerald-300 bg-[#06120a]/95 px-1.5 py-0.5 rounded border border-emerald-700/80 mt-1 shadow whitespace-nowrap">
                   ТАБІР ({distanceToCampMeters}м)
                 </span>
               </div>
@@ -370,30 +534,31 @@ export const MapView: React.FC<MapViewProps> = ({
             {/* Власні схрони на місці загибелі */}
             {ownStashes.map((stash) => {
               const sWorld = latLngToWorldPixel(stash.lat, stash.lng, zoom);
-              const sx = sWorld.x - cameraWorld.x + containerSize.width / 2;
-              const sy = sWorld.y - cameraWorld.y + containerSize.height / 2;
-              const dist = Math.round(calculateHaversineDistanceMeters(coords.lat, coords.lng, stash.lat, stash.lng));
-              const totalCount = stash.items.reduce((acc, i) => acc + i.count, 0);
+              const sx = Math.round(sWorld.x - cameraWorld.x + containerSize.width / 2);
+              const sy = Math.round(sWorld.y - cameraWorld.y + containerSize.height / 2);
 
               if (sx < -60 || sx > containerSize.width + 60 || sy < -60 || sy > containerSize.height + 60) {
                 return null;
               }
+
+              const dist = Math.round(calculateHaversineDistanceMeters(coords.lat, coords.lng, stash.lat, stash.lng));
+              const totalCount = stash.items.reduce((acc, i) => acc + i.count, 0);
 
               return (
                 <div
                   key={stash.id}
                   style={{
                     position: 'absolute',
-                    left: sx,
-                    top: sy,
-                    transform: 'translate(-50%, -50%)',
+                    left: 0,
+                    top: 0,
+                    transform: `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`,
                     zIndex: 32
                   }}
                   className="pointer-events-none flex flex-col items-center justify-center"
                 >
                   <div className="relative flex items-center justify-center">
-                    <div className="absolute w-11 h-11 rounded-full border-2 border-amber-400 bg-amber-500/20 shadow-[0_0_18px_rgba(245,158,11,0.85)] animate-ping" />
-                    <div className="relative z-10 p-2 rounded-full bg-[#1f1207] border-2 border-amber-400 shadow-[0_0_12px_rgba(245,158,11,0.95)]">
+                    <div className="absolute w-11 h-11 rounded-full border-2 border-amber-400 bg-amber-500/20 animate-ping" />
+                    <div className="relative z-10 p-2 rounded-full bg-[#1f1207] border-2 border-amber-400 shadow">
                       <Archive className="w-4 h-4 text-amber-300" />
                     </div>
                   </div>
@@ -410,8 +575,8 @@ export const MapView: React.FC<MapViewProps> = ({
               if (dist > liveRadarRadius) return null;
 
               const fWorld = latLngToWorldPixel(fc.lat, fc.lng, zoom);
-              const fx = fWorld.x - cameraWorld.x + containerSize.width / 2;
-              const fy = fWorld.y - cameraWorld.y + containerSize.height / 2;
+              const fx = Math.round(fWorld.x - cameraWorld.x + containerSize.width / 2);
+              const fy = Math.round(fWorld.y - cameraWorld.y + containerSize.height / 2);
 
               if (fx < -60 || fx > containerSize.width + 60 || fy < -60 || fy > containerSize.height + 60) {
                 return null;
@@ -422,30 +587,28 @@ export const MapView: React.FC<MapViewProps> = ({
                   key={`camp-${fc.ownerId}`}
                   style={{
                     position: 'absolute',
-                    left: fx,
-                    top: fy,
-                    transform: 'translate(-50%, -50%)',
+                    left: 0,
+                    top: 0,
+                    transform: `translate3d(${fx}px, ${fy}px, 0) translate(-50%, -50%)`,
                     zIndex: 28
                   }}
                   className="pointer-events-none flex flex-col items-center justify-center"
                 >
-                  <div className="relative flex items-center justify-center">
-                    <div className="p-2 rounded-full bg-[#1a1410]/95 border border-orange-500/80 shadow-[0_0_10px_rgba(249,115,22,0.5)]">
-                      <ShieldAlert className="w-4 h-4 text-orange-400" />
-                    </div>
+                  <div className="p-2 rounded-full bg-[#1a1410]/95 border border-orange-500/80 shadow">
+                    <ShieldAlert className="w-4 h-4 text-orange-400" />
                   </div>
-                  <span className="text-[8px] font-mono font-bold text-orange-200 bg-[#17100a]/90 px-1.5 py-0.5 rounded border border-orange-700/80 mt-1 shadow whitespace-nowrap">
+                  <span className="text-[8px] font-mono font-bold text-orange-200 bg-[#17100a]/95 px-1.5 py-0.5 rounded border border-orange-700/80 mt-1 shadow whitespace-nowrap">
                     БАЗА: {fc.ownerCallsign}
                   </span>
                 </div>
               );
             })}
 
-            {/* Інші виживанці в межах 8 сусідніх секторів (радіус живого радара) */}
+            {/* Інші виживанці поблизу */}
             {nearbyPlayers.map((np) => {
               const pWorld = latLngToWorldPixel(np.lat, np.lng, zoom);
-              const px = pWorld.x - cameraWorld.x + containerSize.width / 2;
-              const py = pWorld.y - cameraWorld.y + containerSize.height / 2;
+              const px = Math.round(pWorld.x - cameraWorld.x + containerSize.width / 2);
+              const py = Math.round(pWorld.y - cameraWorld.y + containerSize.height / 2);
 
               if (px < -60 || px > containerSize.width + 60 || py < -60 || py > containerSize.height + 60) {
                 return null;
@@ -453,7 +616,6 @@ export const MapView: React.FC<MapViewProps> = ({
 
               const isDowned = np.hp <= 0 || np.conditions.includes('unconscious');
               const isZomb = np.conditions.includes('zombified');
-              // Невелике зміщення, якщо гравець стоїть у тому ж секторі (< 30м), щоб не перекривати «ВИ ТУТ»
               const offsetX = np.distanceMeters < 30 ? 22 : 0;
               const offsetY = np.distanceMeters < 30 ? -18 : 0;
 
@@ -462,9 +624,9 @@ export const MapView: React.FC<MapViewProps> = ({
                   key={`player-${np.id}`}
                   style={{
                     position: 'absolute',
-                    left: px + offsetX,
-                    top: py + offsetY,
-                    transform: 'translate(-50%, -50%)',
+                    left: 0,
+                    top: 0,
+                    transform: `translate3d(${px + offsetX}px, ${py + offsetY}px, 0) translate(-50%, -50%)`,
                     zIndex: 33
                   }}
                   className="pointer-events-none flex flex-col items-center justify-center"
@@ -480,7 +642,7 @@ export const MapView: React.FC<MapViewProps> = ({
                       }`}
                     />
                     <div
-                      className={`relative z-10 p-1.5 rounded-full bg-[#071117] border shadow-lg ${
+                      className={`relative z-10 p-1.5 rounded-full bg-[#071117] border shadow ${
                         isDowned
                           ? 'border-red-400 text-red-300'
                           : isZomb
@@ -512,133 +674,53 @@ export const MapView: React.FC<MapViewProps> = ({
               if (sector.isCurrent || (sector.isCampSector && !isAtCamp)) return null;
 
               const isOnScreen =
-                sector.screenX > -50 &&
-                sector.screenX < containerSize.width + 50 &&
-                sector.screenY > -50 &&
-                sector.screenY < containerSize.height + 50;
+                sector.screenX > -48 &&
+                sector.screenX < containerSize.width + 48 &&
+                sector.screenY > -48 &&
+                sector.screenY < containerSize.height + 48;
               if (!isOnScreen) return null;
 
               const isSelected = Boolean(
-                selectedTarget &&
-                  calculateHaversineDistanceMeters(sector.lat, sector.lng, selectedTarget.lat, selectedTarget.lng) < 25
+                selectedKey === sector.key ||
+                  (selectedTarget &&
+                    Math.abs(sector.lat - selectedTarget.lat) < 0.00022 &&
+                    Math.abs(sector.lng - selectedTarget.lng) < 0.00035)
               );
 
-              if (sector.isFog) {
-                if (!isSelected && !sector.isExpeditionDestination) return null;
-                return (
-                  <div
-                    key={sector.key}
-                    style={{
-                      position: 'absolute',
-                      left: sector.screenX,
-                      top: sector.screenY,
-                      transform: 'translate(-50%, -50%)',
-                      zIndex: 25
-                    }}
-                    className="pointer-events-none flex flex-col items-center justify-center"
-                  >
-                    <div className="relative flex items-center justify-center">
-                      <div
-                        className={`w-10 h-10 rounded-full border-2 ${
-                          sector.isExpeditionDestination
-                            ? 'border-amber-400 bg-amber-500/25 shadow-[0_0_18px_rgba(245,158,11,0.85)] animate-pulse'
-                            : 'border-yellow-400 bg-yellow-400/15 shadow-[0_0_15px_rgba(250,204,21,0.7)] animate-pulse'
-                        } flex items-center justify-center`}
-                      >
-                        {sector.isExpeditionDestination ? (
-                          <MapPin className="w-5 h-5 text-amber-300" />
-                        ) : (
-                          <HelpCircle className="w-5 h-5 text-yellow-300" />
-                        )}
-                      </div>
-                    </div>
-                    <span
-                      className={`text-[9.5px] font-mono font-bold mt-0.5 leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,1)] ${
-                        sector.isExpeditionDestination ? 'text-amber-300' : 'text-yellow-300'
-                      }`}
-                    >
-                      {sector.isExpeditionDestination ? `ЦІЛЬ • ${sector.distanceMeters}м` : `${sector.distanceMeters}м`}
-                    </span>
-                  </div>
-                );
+              if (sector.isFog && !isSelected && !sector.isExpeditionDestination) {
+                return null;
               }
 
-              const isDepleted = sector.searchState.isDepleted;
-              const searchesLeft = sector.searchState.searchesLeft;
-              const isPartiallySearched = searchesLeft < 4 && !isDepleted;
-              const isTargetOfMarch = sector.isExpeditionDestination;
-              const isDimmedMemory = !sector.isLiveRadar && sector.isEverExplored;
-
               return (
-                <div
+                <SectorMarkerItem
                   key={sector.key}
-                  style={{
-                    position: 'absolute',
-                    left: sector.screenX,
-                    top: sector.screenY,
-                    transform: 'translate(-50%, -50%)'
-                  }}
-                  className={`pointer-events-none flex flex-col items-center justify-center ${
-                    isDimmedMemory ? 'opacity-65 filter saturate-60' : ''
-                  }`}
-                >
-                  <div className="relative flex items-center justify-center">
-                    {isSelected && (
-                      <div className="absolute w-10 h-10 rounded-full border-2 border-yellow-400 bg-yellow-400/15 shadow-[0_0_15px_rgba(250,204,21,0.7)] animate-pulse" />
-                    )}
-                    {isTargetOfMarch && (
-                      <div className="absolute w-10 h-10 rounded-full border-2 border-amber-400 bg-amber-500/25 shadow-[0_0_16px_rgba(245,158,11,0.85)] animate-pulse" />
-                    )}
-
-                    <div className="relative z-10 flex items-center justify-center p-1.5 drop-shadow-[0_2px_4px_rgba(0,0,0,1)]">
-                      {isTargetOfMarch ? (
-                        <MapPin className="w-5 h-5 text-amber-300" />
-                      ) : sector.isScanning ? (
-                        <Radio className="w-4 h-4 text-emerald-500/50 animate-pulse" />
-                      ) : (
-                        <SectorTacticalIcon icon={sector.data.icon} className="w-5 h-5" />
-                      )}
-                    </div>
-
-                    {isDepleted && (
-                      <span className="absolute -top-1 -right-1 text-rose-400 bg-black/90 rounded-full p-0.5 shadow">
-                        <Lock className="w-2.5 h-2.5" />
-                      </span>
-                    )}
-                    {isPartiallySearched && (
-                      <span className="absolute -top-1.5 -left-1 text-[7px] text-amber-300 font-mono font-bold px-1 rounded-full bg-black/90 border border-amber-600/80">
-                        {searchesLeft}
-                      </span>
-                    )}
-                    {sector.isBlockedWater && <span className="absolute -bottom-1 -left-1 text-[8px]">🌊</span>}
-                  </div>
-
-                  <span
-                    className={`absolute top-full mt-0.5 text-[8px] font-mono font-bold leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,1)] whitespace-nowrap ${
-                      isTargetOfMarch
-                        ? 'text-amber-300'
-                        : isSelected
-                        ? 'text-yellow-300 font-bold'
-                        : isDepleted
-                        ? 'text-rose-400'
-                        : 'text-emerald-400/80'
-                    }`}
-                  >
-                    {isTargetOfMarch ? `ЦІЛЬ • ${sector.distanceMeters}м` : `${sector.distanceMeters}м`}
-                  </span>
-                </div>
+                  sectorKey={sector.key}
+                  screenX={sector.screenX}
+                  screenY={sector.screenY}
+                  icon={sector.data.icon}
+                  distanceMeters={sector.distanceMeters}
+                  isFog={sector.isFog}
+                  isSelected={isSelected}
+                  isExpeditionDestination={sector.isExpeditionDestination}
+                  isDepleted={sector.searchState.isDepleted}
+                  searchesLeft={sector.searchState.searchesLeft}
+                  isLiveRadar={sector.isLiveRadar}
+                  isEverExplored={sector.isEverExplored}
+                  isScanning={sector.isScanning}
+                  isBlockedWater={sector.isBlockedWater}
+                />
               );
             })}
           </div>
 
-          {/* 4. Компактний живий індикатор маршу прямо на карті (видно без скролу на мобільному) */}
+          {/* 4. Єдиний мобільний індикатор маршу поверх карти (знизу під картою більше не дублюється) */}
           {expedition && transitProgress && (
             <div
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenAfkModal?.();
               }}
-              className="lg:hidden absolute bottom-2 left-2 right-2 z-30 bg-[#0b150e]/95 border border-amber-500/80 rounded-lg p-2.5 shadow-2xl backdrop-blur-md space-y-1.5 cursor-pointer active:scale-[0.99]"
+              className="lg:hidden absolute bottom-2 left-2 right-2 z-30 bg-[#0b150e]/95 border border-amber-500/80 rounded-lg p-2.5 shadow-2xl space-y-1.5 cursor-pointer active:scale-[0.99]"
             >
               <div className="flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-1.5 min-w-0">
@@ -675,7 +757,7 @@ export const MapView: React.FC<MapViewProps> = ({
           )}
         </div>
 
-        {/* Мобільна панель швидкої дії */}
+        {/* Мобільна панель швидкої дії (єдина точка управління під картою на смартфонах) */}
         <MobileQuickActions
           expedition={expedition}
           selectedTarget={selectedTarget}
@@ -697,16 +779,9 @@ export const MapView: React.FC<MapViewProps> = ({
           onClaimOwnStash={onClaimOwnStash}
           nearbyPlayers={nearbyPlayers}
         />
-
-        <div className="mt-1.5 pt-1.5 border-t border-[#1a291f] flex items-center justify-between text-[10px] text-[#7c9683] z-30 bg-[#08100b]/90 px-2 py-1 rounded backdrop-blur-md">
-          <span className="truncate">* Тягніть мапу • Клікайте на туман</span>
-          <span className="shrink-0 ml-2">
-            Радар: {liveRadarRadius}м{environment ? ` • ${environment.dayPhaseLabel}` : ''}
-          </span>
-        </div>
       </div>
 
-      {/* Права панель деталей */}
+      {/* Права панель деталей (на мобільних приховує дублі маршу, кнопок і прорахунку цілі) */}
       <SectorDetailsSidebar
         expedition={expedition}
         transitProgress={transitProgress}
