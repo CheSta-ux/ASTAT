@@ -262,7 +262,7 @@ export function usePlayerActions({
 
       const totalRecovered = recovered.items.reduce((s, i) => s + i.count, 0);
       notify(
-        `🎒 Схрон повернуто! Отримано ${totalRecovered} предметів${recovered.coins > 0 ? ` та ${recovered.coins} мікросхем` : ''}.`,
+        `🎒 Схрон повернуто! Отримано ${totalRecovered} предметів${recovered.coins > 0 ? ` та ${recovered.coins} схем` : ''}.`,
         'success'
       );
     },
@@ -305,39 +305,35 @@ export function usePlayerActions({
       const nextExplored = Array.from(new Set([...exploredSectors, ...newRevealed]));
       setExploredSectors(nextExplored);
 
-      let updatedPlayer: PlayerStats = { ...player };
+      let newHp = player.hp;
+      const newHunger = Math.max(0, player.hunger - expData.hungerCost);
+      let conditions: PlayerCondition[] = [...player.conditions];
 
-      setPlayer((prev) => {
-        let newHp = prev.hp;
-        const newHunger = Math.max(0, prev.hunger - expData.hungerCost);
-        let conditions = [...prev.conditions];
+      if (player.hunger < expData.hungerCost) {
+        const penalty = (expData.hungerCost - player.hunger) * 2;
+        newHp = Math.max(5, newHp - penalty);
+      }
 
-        if (prev.hunger < expData.hungerCost) {
-          const penalty = (expData.hungerCost - prev.hunger) * 2;
-          newHp = Math.max(5, newHp - penalty);
-        }
+      if (destSector.radHazard > 0.3 && Math.random() < destSector.radHazard) {
+        if (!conditions.includes('radiation')) conditions.push('radiation');
+      }
 
-        if (destSector.radHazard > 0.3 && Math.random() < destSector.radHazard) {
-          if (!conditions.includes('radiation')) conditions.push('radiation');
-        }
+      if (distFromCamp >= 50) {
+        conditions = conditions.filter((c) => c !== 'comfort');
+      } else if (!conditions.includes('comfort')) {
+        conditions.push('comfort');
+      }
 
-        if (distFromCamp >= 50) {
-          conditions = conditions.filter((c) => c !== 'comfort');
-        } else if (!conditions.includes('comfort')) {
-          conditions.push('comfort');
-        }
+      const updatedPlayer: PlayerStats = {
+        ...player,
+        hp: newHp,
+        hunger: newHunger,
+        searchesLeft: searchStatus.searchesLeft,
+        conditions,
+        exploredCount: nextExplored.length
+      };
 
-        updatedPlayer = {
-          ...prev,
-          hp: newHp,
-          hunger: newHunger,
-          searchesLeft: searchStatus.searchesLeft,
-          conditions,
-          exploredCount: nextExplored.length
-        };
-        return updatedPlayer;
-      });
-
+      setPlayer(updatedPlayer);
       syncGameState(updatedPlayer, undefined, destCoords, undefined, nextExplored);
 
       if (searchStatus.isDepleted) {
@@ -503,7 +499,7 @@ export function usePlayerActions({
 
     const relocateCost = isFirstCamp ? 0 : player.specialization === 'engineer' ? 50 : 100;
     if (relocateCost > 0 && player.astatCoins < relocateCost) {
-      notify(`Для перенесення табору потрібно ${relocateCost} мікросхем!`, 'danger');
+      notify(`Для перенесення табору потрібно ${relocateCost} схем!`, 'danger');
       return;
     }
 

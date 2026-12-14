@@ -60,7 +60,6 @@ export function useGameLoop({
 
     const timer = setInterval(syncExpeditionTimer, 1000);
 
-    // Миттєвий перерахунок при поверненні у вкладку або розблокуванні смартфона
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
         syncExpeditionTimer();
@@ -77,7 +76,7 @@ export function useGameLoop({
     };
   }, [Boolean(expedition), setExpedition]);
 
-  // 2. Періодичний вплив кровотечі та голоду (раз на 15 секунд)
+  // 2. Періодичний вплив кровотечі, радіації та голоду (раз на 15 секунд)
   useEffect(() => {
     const statusTimer = setInterval(() => {
       setPlayer((prev) => {
@@ -85,15 +84,18 @@ export function useGameLoop({
           return prev;
         }
 
+        const isAtComfort = prev.conditions.includes('comfort');
         const isBleeding = prev.conditions.includes('bleeding');
-        const isStarving = prev.hunger <= 0 && !prev.conditions.includes('comfort');
+        const isIrradiated = prev.conditions.includes('radiation') && !isAtComfort;
+        const isStarving = prev.hunger <= 0 && !isAtComfort;
 
-        if (!isBleeding && !isStarving) {
+        if (!isBleeding && !isIrradiated && !isStarving) {
           return prev;
         }
 
         let hpLoss = 0;
         if (isBleeding) hpLoss += 2;
+        if (isIrradiated) hpLoss += 1;
         if (isStarving) hpLoss += 2;
 
         const nextHp = Math.max(0, prev.hp - hpLoss);
@@ -103,13 +105,17 @@ export function useGameLoop({
           nextConditions = [...nextConditions, 'unconscious'];
           setTimeout(() => {
             notifyRef.current?.(
-              '💀 Ви знепритомніли від втрати крові або виснаження! Перевʼяжіть рани або гукайте SOS.',
+              '💀 Ви знепритомніли від поранень, радіації або виснаження! Вжийте медикаменти або гукайте SOS.',
               'danger'
             );
           }, 0);
         } else if (isBleeding && nextHp > 0 && nextHp <= 25 && prev.hp > 25) {
           setTimeout(() => {
-            notifyRef.current?.('🩸 Критична крововтрата! Терміново накладіть бинт або джгут.', 'danger');
+            notifyRef.current?.('🩸 Критична крововтрата! Терміново накладіть бинт або турнікет.', 'danger');
+          }, 0);
+        } else if (!isBleeding && isIrradiated && nextHp > 0 && nextHp <= 25 && prev.hp > 25) {
+          setTimeout(() => {
+            notifyRef.current?.('☣️ Променевий синдром виснажує організм! Вжийте антирад або поверніться в табір.', 'warn');
           }, 0);
         }
 

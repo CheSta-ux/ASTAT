@@ -9,7 +9,7 @@ export interface SearchEventChoice {
   riskLevel: 'low' | 'medium' | 'high' | 'class';
   requiredSpec?: Specialization;
   lootChance: number;       // 0..1 шанс знайти предмет
-  bonusChipChance?: number; // 0..1 додатковий шанс знайти мікросхему
+  bonusChipChance?: number; // 0..1 додатковий шанс знайти схему
   trapChance: number;       // 0..1 шанс отримати поранення та кровотечу
   trapDamage: number;       // базова шкода від пастки
   radChance?: number;       // 0..1 шанс отримати променеве отруєння
@@ -209,7 +209,7 @@ export const SEARCH_EVENT_SCENARIOS: SearchEventScenario[] = [
       {
         id: 'engineer_pry',
         label: 'Підперти перекриття та зламати замок',
-        sublabel: 'Навичка Техніка • +35% шанс мікросхеми',
+        sublabel: 'Навичка Техніка • +35% шанс схеми',
         riskLevel: 'class',
         requiredSpec: 'engineer',
         lootChance: 0.9,
@@ -230,7 +230,7 @@ export const SEARCH_EVENT_SCENARIOS: SearchEventScenario[] = [
     biome: 'industrial',
     title: 'Силова розподільча шафа в цеху',
     situation:
-      'У кутку напівзруйнованого цеху стоїть важка металева електрошафа зі збитим індикатором. Всередині видно  схеми, мідні шини та запобіжники, але ізоляція місцями обвуглена.',
+      'У кутку напівзруйнованого цеху стоїть важка металева електрошафа зі збитим індикатором. Всередині видно схеми, мідні шини та запобіжники, але ізоляція місцями обвуглена.',
     choices: [
       {
         id: 'outer_shelves',
@@ -247,8 +247,8 @@ export const SEARCH_EVENT_SCENARIOS: SearchEventScenario[] = [
       },
       {
         id: 'rip_panels',
-        label: 'Вирвати  схеми з силового блоку',
-        sublabel: 'Високий шанс мікросхем • Ризик розряду/травми',
+        label: 'Вирвати схеми з силового блоку',
+        sublabel: 'Високий шанс схем • Ризик розряду/травми',
         riskLevel: 'high',
         lootChance: 0.88,
         bonusChipChance: 0.45,
@@ -270,7 +270,7 @@ export const SEARCH_EVENT_SCENARIOS: SearchEventScenario[] = [
         trapChance: 0.0,
         trapDamage: 0,
         preferredLootIds: ['microchip', 'copper_wire', 'fuse', 'lead_plate'],
-        successNarrative: 'Ви заземлили контур викруткою та професійно витягли вцілілі мікросхеми й деталі.',
+        successNarrative: 'Ви заземлили контур викруткою та професійно витягли вцілілі схеми й деталі.',
         emptyNarrative: 'Вузол виявився заздалегідь демонтованим іншим техніком.',
         trapNarrative: ''
       }

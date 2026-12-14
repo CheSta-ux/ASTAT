@@ -2,12 +2,13 @@ import React, { useState, useEffect } from 'react';
 import {
   UserCheck, Shield, Crosshair, Wrench, HeartPulse, MapPin,
   Navigation, RefreshCw, Skull, AlertOctagon, Edit3, Check,
-  Waves, Terminal, Eye, Backpack, Radio, Sparkles, Loader2
+  Waves, Terminal, Eye, Backpack, Sparkles, Loader2
 } from 'lucide-react';
 import type { Specialization, Coordinates } from '../types/game';
 import { WORLD_COUNTRIES, AGGRESSOR_STATES } from '../constants/countries';
 import { GLOBAL_SPAWN_POOL, SpawnLocation } from '../constants/spawns';
 import { checkCoordinateIsWater } from '../utils/waterDetectorService';
+import { ItemIcon } from './ItemIcon';
 
 interface OnboardingModalProps {
   userId: string | null;
@@ -26,7 +27,7 @@ interface OnboardingModalProps {
 }
 
 const ROLES: { id: Specialization; title: string; desc: string; icon: any }[] = [
-  { id: 'scout', title: 'Розвідник', desc: '+25% до швидкості маршу (4.5 → 5.6 км/год).', icon: Crosshair },
+  { id: 'scout', title: 'Розвідник', desc: '+25% до швидкості маршу (9.0 → 11.2 км/год).', icon: Crosshair },
   { id: 'soldier', title: 'Штурмовик', desc: '+20% запасу HP, стійкість до засідок.', icon: Shield },
   { id: 'medic', title: 'Польовий медик', desc: 'Ефективна нейтралізація кровотеч та радіації.', icon: HeartPulse },
   { id: 'engineer', title: 'Технік', desc: '-50% вартості переносу бази та ремонту.', icon: Wrench }
@@ -287,7 +288,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
     setTimeout(() => {
       setAwakeningStep(4);
-      onNotify('📡 Тактичний термінал запущено. Мікросхеми: 0 шт.', 'info');
+      onNotify('📡 Тактичний термінал запущено. Схеми: 0 шт.', 'info');
       setIsSearchingBag(false);
     }, 3100);
   };
@@ -440,7 +441,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     Міжнародні супутникові мережі замовкли, а енергосистеми згоріли під час гамма-спалаху. Цивілізація розпалася на ізольовані сектори, де колишні промислові комплекси, поля та річки стали небезпечною зоною відчуження.
                   </p>
                   <p className="border-l-2 border-[#376943] pl-2.5 italic text-[#cfdcce]">
-                    «Ті, хто залишився серед руїн, більше не мають доступу до централізованих банків чи урядів. Єдина валюта — вцілілі Мікросхеми, а єдиний шанс вижити — тактичний планшет та інстинкти.»
+                    «Ті, хто залишився серед руїн, більше не мають доступу до централізованих банків чи урядів. Єдина валюта — вцілілі робочі Схеми, а єдиний шанс вижити — тактичний планшет та інстинкти.»
                   </p>
                 </div>
 
@@ -502,7 +503,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       <div className="text-[10px] text-red-300/90">{selectedAggressor.role}</div>
                       <div className="text-[10px] text-red-400 font-semibold flex items-center gap-1 pt-1 border-t border-red-900">
                         <AlertOctagon className="w-3.5 h-3.5 shrink-0" />
-                        Мітка «Зомбований» (-80% штраф до мікросхем)!
+                        Мітка «Зомбований» (-80% штраф до схем)!
                       </div>
                     </div>
                   )}
@@ -718,8 +719,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
                   {awakeningStep >= 1 && (
                     <div className="flex items-center justify-between text-slate-200 animate-in fade-in duration-300">
-                      <span className="flex items-center gap-1.5">
-                        <span className="text-emerald-400 font-bold">✓</span> Армійський сухпай
+                      <span className="flex items-center gap-2">
+                        <ItemIcon id="ration" type="food" size="xs" />
+                        <span>Армійський сухпай</span>
                       </span>
                       <b className="text-amber-400 font-mono">3 шт. (їжа)</b>
                     </div>
@@ -727,8 +729,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
                   {awakeningStep >= 2 && (
                     <div className="flex items-center justify-between text-slate-200 animate-in fade-in duration-300">
-                      <span className="flex items-center gap-1.5">
-                        <span className="text-emerald-400 font-bold">✓</span> Гемостатичний бинт
+                      <span className="flex items-center gap-2">
+                        <ItemIcon id="bandage" type="medical_bleed" size="xs" />
+                        <span>Гемостатичний бинт</span>
                       </span>
                       <b className="text-emerald-400 font-mono">2 шт. (медицина)</b>
                     </div>
@@ -736,18 +739,19 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
                   {awakeningStep >= 3 && (
                     <div className="flex items-center justify-between text-slate-200 animate-in fade-in duration-300">
-                      <span className="flex items-center gap-1.5">
-                        <span className="text-cyan-400 font-bold">✓</span> Дивна ампула «Астат-Блок»
+                      <span className="flex items-center gap-2">
+                        <ItemIcon id="antirad" type="medical_rad" size="xs" />
+                        <span>Ампула «Астат-Блок»</span>
                       </span>
                       <b className="text-cyan-300 font-mono">1 шт. (антирадіація)</b>
                     </div>
                   )}
 
                   {awakeningStep >= 4 && (
-                    <div className="flex items-center justify-between text-slate-200 pt-1 border-t border-[#1a2d20] animate-in fade-in duration-300">
-                      <span className="flex items-center gap-1.5">
-                        <Radio className="w-3.5 h-3.5 text-yellow-400" />
-                        Запас мікросхем:
+                    <div className="flex items-center justify-between text-slate-200 pt-1.5 border-t border-[#1a2d20] animate-in fade-in duration-300">
+                      <span className="flex items-center gap-2">
+                        <ItemIcon id="microchip" type="chips" size="xs" />
+                        <span>Запас робочих схем:</span>
                       </span>
                       <b className="text-yellow-400 font-mono">0 (порожньо)</b>
                     </div>

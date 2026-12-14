@@ -355,7 +355,7 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
                   className="bg-amber-950/90 text-amber-200 border border-amber-500/80 px-2 py-0.5 rounded flex items-center gap-1 font-bold animate-pulse shrink-0 cursor-pointer"
                 >
                   <Radiation className="w-3 h-3 text-amber-400 shrink-0" />
-                  <span>Радіація</span>
+                  <span>Радіація (-HP)</span>
                 </button>
               )}
               {isComfort && (
@@ -442,7 +442,7 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
                   <div className="flex items-center gap-2 text-amber-300">
                     <Crosshair className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>
-                      <b>Медикаменти:</b> бинти й турнікети спиняють кров, антирад та йодид калію — радіацію.
+                      <b>Медикаменти:</b> бинти й турнікети спиняють кровотечу (-2 HP/15с), антирад — радіацію (-1 HP/15с поза базою).
                     </span>
                   </div>
                 </div>

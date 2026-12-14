@@ -6,9 +6,7 @@ import {
   HeartPulse,
   AlertTriangle,
   CheckCircle2,
-  Package,
   Skull,
-  Sparkles,
   Eye,
   Archive,
   Clock,
@@ -19,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { InventoryItem, Specialization } from '../types/game';
 import type { SearchEventChoice, SearchEventScenario } from '../constants/searchEvents';
+import { ItemIcon } from './ItemIcon';
 
 export interface ActiveSearchEventState {
   scenario: SearchEventScenario;
@@ -35,6 +34,7 @@ export interface ActiveSearchEventState {
     narrative: string;
     foundItem?: InventoryItem;
     foundClueItem?: {
+      id?: string;
       name: string;
       fullText: string;
     };
@@ -461,8 +461,14 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
 
               <div className="pt-2 border-t border-white/10 space-y-2 text-xs">
                 {resolved.foundItem && (
-                  <div className="flex items-center gap-2 text-emerald-300 font-bold">
-                    <Package className="w-4 h-4 shrink-0" />
+                  <div className="flex items-center gap-2.5 text-emerald-300 font-bold bg-[#0b1710] p-2 rounded-lg border border-emerald-700/50">
+                    <ItemIcon
+                      id={resolved.foundItem.id}
+                      type={resolved.foundItem.type}
+                      imageUrl={resolved.foundItem.imageUrl}
+                      alt={resolved.foundItem.name}
+                      size="sm"
+                    />
                     <span>
                       Отримано: {resolved.foundItem.name} (+{resolved.foundItem.count || 1})
                     </span>
@@ -470,26 +476,34 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
                 )}
 
                 {resolved.foundClueItem && (
-                  <div className="p-2.5 rounded bg-cyan-950/70 border border-cyan-500/80 text-cyan-100 space-y-1 shadow">
-                    <div className="flex items-center gap-1.5 font-bold text-cyan-300">
-                      <ScrollText className="w-4 h-4 shrink-0 text-cyan-400" />
-                      <span>Знайдено зачіпку: «{resolved.foundClueItem.name}»</span>
+                  <div className="p-2.5 rounded-lg bg-cyan-950/70 border border-cyan-500/80 text-cyan-100 space-y-1.5 shadow">
+                    <div className="flex items-center gap-2.5 font-bold text-cyan-300">
+                      <ItemIcon
+                        id={resolved.foundClueItem.id || 'secret_clue'}
+                        type="quest"
+                        alt={resolved.foundClueItem.name}
+                        size="sm"
+                      />
+                      <span className="flex items-center gap-1.5">
+                        <ScrollText className="w-4 h-4 shrink-0 text-cyan-400" />
+                        <span>Знайдено зачіпку: «{resolved.foundClueItem.name}»</span>
+                      </span>
                     </div>
-                    <div className="text-[11px] text-cyan-100/90 italic leading-relaxed pl-5">
+                    <div className="text-[11px] text-cyan-100/90 italic leading-relaxed pl-1">
                       {resolved.foundClueItem.fullText}
                     </div>
                   </div>
                 )}
 
                 {resolved.chipsFound && resolved.chipsFound > 0 && (
-                  <div className="flex items-center gap-2 text-amber-300 font-bold">
-                    <Sparkles className="w-4 h-4 shrink-0" />
-                    <span>Додатково знайдено мікросхем: +{resolved.chipsFound} шт.</span>
+                  <div className="flex items-center gap-2.5 text-amber-300 font-bold bg-[#141f16] p-2 rounded-lg border border-emerald-700/40">
+                    <ItemIcon id="microchip" type="chips" size="xs" />
+                    <span>Додатково знайдено схем: +{resolved.chipsFound} шт.</span>
                   </div>
                 )}
 
                 {resolved.foreignStashLoot && (
-                  <div className="p-2 rounded bg-amber-950/60 border border-amber-500/70 text-amber-200 space-y-1">
+                  <div className="p-2.5 rounded-lg bg-amber-950/60 border border-amber-500/70 text-amber-200 space-y-1.5">
                     <div className="flex items-center gap-1.5 font-bold text-amber-300">
                       <Archive className="w-4 h-4 shrink-0" />
                       <span>
@@ -497,14 +511,23 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
                       </span>
                     </div>
                     {resolved.foreignStashLoot.takenItem && (
-                      <div className="text-[11px] pl-5">
-                        • Забрано зі схрону: <b>{resolved.foreignStashLoot.takenItem.name}</b> (+
-                        {resolved.foreignStashLoot.takenItem.count})
+                      <div className="flex items-center gap-2 text-[11px] pl-1 pt-0.5">
+                        <ItemIcon
+                          id={resolved.foreignStashLoot.takenItem.id}
+                          type={resolved.foreignStashLoot.takenItem.type}
+                          imageUrl={resolved.foreignStashLoot.takenItem.imageUrl}
+                          alt={resolved.foreignStashLoot.takenItem.name}
+                          size="xs"
+                        />
+                        <span>
+                          Забрано зі схрону: <b>{resolved.foreignStashLoot.takenItem.name}</b> (+
+                          {resolved.foreignStashLoot.takenItem.count})
+                        </span>
                       </div>
                     )}
                     {resolved.foreignStashLoot.takenCoins > 0 && (
                       <div className="text-[11px] pl-5">
-                        • Знайдено мікросхем у підсумку: <b>+{resolved.foreignStashLoot.takenCoins} шт.</b>
+                        • Знайдено схем у підсумку: <b>+{resolved.foreignStashLoot.takenCoins} шт.</b>
                       </div>
                     )}
                   </div>

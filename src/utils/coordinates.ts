@@ -63,3 +63,13 @@ export const calculateRealisticTravelTime = (
 
   return { seconds, meters, hungerCost };
 };
+
+// Надійний парсер ключів секторів "lat-lng", включно з від'ємними координатами (напр. "42.37890--83.02860")
+export const parseSectorKey = (key: string): { lat: number; lng: number } | null => {
+  const match = /^(-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)$/.exec(key.trim());
+  if (!match) return null;
+  const lat = Number(match[1]);
+  const lng = Number(match[2]);
+  if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
+  return { lat, lng };
+};

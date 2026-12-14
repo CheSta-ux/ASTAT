@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { InventoryItem, OtherPlayerCamp, SectorStash } from '../types/game';
+import type { Coordinates, InventoryItem, OtherPlayerCamp, SectorStash } from '../types/game';
 import { calculateHaversineDistanceMeters } from '../utils/coordinates';
 import { supabase } from '../lib/supabase';
 import type { NotifyFn } from './useNotifications';
@@ -11,58 +11,112 @@ export interface ForeignStashLootResult {
   stashDepleted: boolean;
 }
 
-export function useStashesAndCamps(notify: NotifyFn) {
+const mapStashRow = (row: any): SectorStash => ({
+  id: row.id,
+  ownerId: row.owner_id,
+  ownerCallsign: row.owner_callsign || 'Невідомий виживший',
+  lat: Number(row.lat),
+  lng: Number(row.lng),
+  items: Array.isArray(row.items) ? row.items : [],
+  coins: Number(row.microchips ?? row.coins ?? 0),
+  createdAt: row.created_at,
+  isLooted: Boolean(row.is_looted)
+});
+
+export function useStashesAndCamps(
+  notify: NotifyFn,
+  userId?: string | null,
+  coords?: Coordinates
+) {
   const [stashes, setStashes] = useState<SectorStash[]>([]);
   const [foreignCamps, setForeignCamps] = useState<OtherPlayerCamp[]>([]);
 
-  const localPlayerId = localStorage.getItem('astat_player_id') || '';
+  const activeUserId = userId || localStorage.getItem('astat_player_id') || '';
 
-  // 1. Завантаження активних схронів із Supabase
+  // Округлення до гео-комірки ~1.1 км, щоб не спамити запитами при кожному кроці, але надійно покривати радар
+  const cellLat = coords ? Number(coords.lat.toFixed(2)) : null;
+  const cellLng = coords ? Number(coords.lng.toFixed(2)) : null;
+
+  // 1. Завантаження власних схронів (глобально) + чужих схронів ЛИШЕ в локальному радіусі (~1.5 км)
   const fetchActiveStashes = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from('sector_stashes')
-        .select('*')
-        .eq('is_looted', false)
-        .order('created_at', { ascending: false })
-        .limit(200);
+      const merged = new Map<string, SectorStash>();
 
-      if (!error && Array.isArray(data)) {
-        const mapped: SectorStash[] = data.map((row: any) => ({
-          id: row.id,
-          ownerId: row.owner_id,
-          ownerCallsign: row.owner_callsign || 'Невідомий виживший',
-          lat: Number(row.lat),
-          lng: Number(row.lng),
-          items: Array.isArray(row.items) ? row.items : [],
-          coins: Number(row.microchips ?? row.coins ?? 0),
-          createdAt: row.created_at,
-          isLooted: Boolean(row.is_looted)
-        }));
-        setStashes(mapped);
+      if (activeUserId) {
+        const { data: ownData, error: ownErr } = await supabase
+          .from('sector_stashes')
+          .select('*')
+          .eq('is_looted', false)
+          .eq('owner_id', activeUserId)
+          .order('created_at', { ascending: false })
+          .limit(50);
+
+        if (!ownErr && Array.isArray(ownData)) {
+          ownData.forEach((row: any) => merged.set(row.id, mapStashRow(row)));
+        }
       }
+
+      if (cellLat !== null && cellLng !== null) {
+        const latDelta = 0.015;
+        const lngDelta = 0.022;
+
+        let query = supabase
+          .from('sector_stashes')
+          .select('*')
+          .eq('is_looted', false)
+          .gte('lat', cellLat - latDelta)
+          .lte('lat', cellLat + latDelta)
+          .gte('lng', cellLng - lngDelta)
+          .lte('lng', cellLng + lngDelta)
+          .limit(60);
+
+        if (activeUserId) {
+          query = query.neq('owner_id', activeUserId);
+        }
+
+        const { data: localData, error: localErr } = await query;
+        if (!localErr && Array.isArray(localData)) {
+          localData.forEach((row: any) => merged.set(row.id, mapStashRow(row)));
+        }
+      }
+
+      setStashes(Array.from(merged.values()));
     } catch (err) {
       console.warn('Не вдалося завантажити схрони:', err);
     }
-  }, []);
+  }, [activeUserId, cellLat, cellLng]);
 
-  // 2. Завантаження координат базових таборів інших гравців
+  // 2. Завантаження координат чужих базових таборів ЛИШЕ поруч із гравцем (захист від витоку баз у DevTools)
   const fetchForeignCamps = useCallback(async () => {
+    if (cellLat === null || cellLng === null) return;
+
     try {
-      const { data, error } = await supabase
+      const latDelta = 0.012;
+      const lngDelta = 0.018;
+
+      let query = supabase
         .from('players')
         .select('id, callsign, camp_lat, camp_lng')
         .not('camp_lat', 'is', null)
         .not('camp_lng', 'is', null)
-        .limit(300);
+        .gte('camp_lat', cellLat - latDelta)
+        .lte('camp_lat', cellLat + latDelta)
+        .gte('camp_lng', cellLng - lngDelta)
+        .lte('camp_lng', cellLng + lngDelta)
+        .limit(60);
+
+      if (activeUserId) {
+        query = query.neq('id', activeUserId);
+      }
+
+      const { data, error } = await query;
 
       if (!error && Array.isArray(data)) {
-        const myId = localStorage.getItem('astat_player_id') || '';
         const camps: OtherPlayerCamp[] = data
           .filter(
             (p: any) =>
               p.id &&
-              p.id !== myId &&
+              p.id !== activeUserId &&
               typeof p.camp_lat === 'number' &&
               typeof p.camp_lng === 'number'
           )
@@ -77,7 +131,7 @@ export function useStashesAndCamps(notify: NotifyFn) {
     } catch (err) {
       console.warn('Не вдалося завантажити координати таборів:', err);
     }
-  }, []);
+  }, [activeUserId, cellLat, cellLng]);
 
   useEffect(() => {
     fetchActiveStashes();
@@ -104,13 +158,11 @@ export function useStashesAndCamps(notify: NotifyFn) {
     };
   }, [fetchActiveStashes, fetchForeignCamps]);
 
-  // Власні активні схрони поточного гравця
-  const ownStashes = stashes.filter((s) => !s.isLooted && s.ownerId === localPlayerId);
+  const ownStashes = stashes.filter((s) => !s.isLooted && s.ownerId === activeUserId);
 
-  // Перевірка: чи стоїть гравець на власному схроні (радіус 50 м)
   const getOwnStashAt = useCallback(
     (lat: number, lng: number): SectorStash | null => {
-      const myId = localStorage.getItem('astat_player_id') || '';
+      const myId = activeUserId || localStorage.getItem('astat_player_id') || '';
       return (
         stashes.find(
           (s) =>
@@ -120,10 +172,9 @@ export function useStashesAndCamps(notify: NotifyFn) {
         ) || null
       );
     },
-    [stashes]
+    [stashes, activeUserId]
   );
 
-  // Перевірка: чи стоїть гравець на території чужого табору (радіус 50 м)
   const getForeignCampAt = useCallback(
     (lat: number, lng: number): OtherPlayerCamp | null => {
       return (
@@ -135,7 +186,6 @@ export function useStashesAndCamps(notify: NotifyFn) {
     [foreignCamps]
   );
 
-  // Створення схрону в Supabase при загибелі гравця
   const createDeathStash = useCallback(
     async (
       lat: number,
@@ -149,7 +199,7 @@ export function useStashesAndCamps(notify: NotifyFn) {
         return false;
       }
 
-      const myId = localStorage.getItem('astat_player_id');
+      const myId = activeUserId || localStorage.getItem('astat_player_id');
       if (!myId) return false;
 
       try {
@@ -170,20 +220,7 @@ export function useStashesAndCamps(notify: NotifyFn) {
         if (error) throw error;
 
         if (data) {
-          setStashes((prev) => [
-            {
-              id: data.id,
-              ownerId: data.owner_id,
-              ownerCallsign: data.owner_callsign,
-              lat: Number(data.lat),
-              lng: Number(data.lng),
-              items: data.items || [],
-              coins: Number(data.microchips ?? 0),
-              createdAt: data.created_at,
-              isLooted: false
-            },
-            ...prev
-          ]);
+          setStashes((prev) => [mapStashRow(data), ...prev]);
         }
         return true;
       } catch (err) {
@@ -192,10 +229,9 @@ export function useStashesAndCamps(notify: NotifyFn) {
         return false;
       }
     },
-    [notify]
+    [activeUserId, notify]
   );
 
-  // Повне повернення власного схрону гравцем
   const claimOwnStash = useCallback(
     async (stash: SectorStash): Promise<{ items: InventoryItem[]; coins: number } | null> => {
       try {
@@ -224,14 +260,13 @@ export function useStashesAndCamps(notify: NotifyFn) {
     [notify]
   );
 
-  // Часткове знаходження чужого схрону під час обшуку сектора
   const tryLootForeignStashAt = useCallback(
     async (
       lat: number,
       lng: number,
       discoveryChance = 0.65
     ): Promise<ForeignStashLootResult | null> => {
-      const myId = localStorage.getItem('astat_player_id') || '';
+      const myId = activeUserId || localStorage.getItem('astat_player_id') || '';
       const candidate = stashes.find(
         (s) =>
           !s.isLooted &&
@@ -303,7 +338,7 @@ export function useStashesAndCamps(notify: NotifyFn) {
         return null;
       }
     },
-    [stashes]
+    [stashes, activeUserId]
   );
 
   return {

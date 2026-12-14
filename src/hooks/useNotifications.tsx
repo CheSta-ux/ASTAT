@@ -15,7 +15,13 @@ export function useNotifications() {
     }
     lastNotificationRef.current = { msg, time: now };
 
-    if (msg.includes('зачіпку') || msg.includes('Координати розшифровано') || msg.includes('Директиву виконано')) {
+    if (
+      msg.includes('зачіпку') ||
+      msg.includes('Координати відкрито') ||
+      msg.includes('Координати розшифровано') ||
+      msg.includes('Директиву виконано') ||
+      msg.includes('прибули на точку')
+    ) {
       soundEngine.playLoreDiscovery();
     } else if (type === 'danger') {
       soundEngine.playDangerAlert();

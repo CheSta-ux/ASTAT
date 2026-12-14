@@ -1,9 +1,8 @@
 import './App.css';
-import { useState } from 'react';
+import { useState, lazy, Suspense } from 'react';
 import { Footprints, AlertTriangle } from 'lucide-react';
 
 import type { Coordinates, ExpeditionState, InventoryItem, PlayerStats, TabType } from './types/game';
-import { SearchEventModal } from './components/SearchEventModal';
 import { useNotifications } from './hooks/useNotifications';
 import { useRadioSync } from './hooks/useRadioSync';
 import { useStashesAndCamps } from './hooks/useStashesAndCamps';
@@ -11,19 +10,12 @@ import { useWorldEnvironment } from './hooks/useWorldEnvironment';
 import { usePlayerPersistence, getSurroundingSectorKeys } from './hooks/usePlayerPersistence';
 import { useSectorSearch } from './hooks/useSectorSearch';
 import { usePlayerActions } from './hooks/usePlayerActions';
-import { TerminalBootScreen } from './components/TerminalBootScreen';
-import { QuestsView } from './components/QuestsView';
 import { INITIAL_AWAKENING_INVENTORY } from './constants/lootDictionary';
 import { LootAcquiredPopup, type AcquiredLootPayload } from './components/LootAcquiredPopup';
 
 import { HeaderHUD } from './components/HeaderHUD';
 import { MapView } from './components/MapView';
 import { BiometricOverlay } from './components/BiometricOverlay';
-import { InventoryView } from './components/InventoryView';
-import { RadioView } from './components/RadioView';
-import { ProfileView } from './components/ProfileView';
-import { AfkModal } from './components/AfkModal';
-import { OnboardingModal } from './components/OnboardingModal';
 import { UnconsciousBanner } from './components/UnconsciousBanner';
 import { DesktopTabs, MobileBottomNav } from './components/AppNavigation';
 import { supabase } from './lib/supabase';
@@ -32,12 +24,43 @@ import { useSectorPlayers } from './hooks/useSectorPlayers';
 import { useQuests } from './hooks/useQuests';
 import { soundEngine } from './utils/soundEngine';
 
+const InventoryView = lazy(() =>
+  import('./components/InventoryView').then((m) => ({ default: m.InventoryView }))
+);
+const QuestsView = lazy(() =>
+  import('./components/QuestsView').then((m) => ({ default: m.QuestsView }))
+);
+const RadioView = lazy(() =>
+  import('./components/RadioView').then((m) => ({ default: m.RadioView }))
+);
+const ProfileView = lazy(() =>
+  import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
+);
+const AfkModal = lazy(() =>
+  import('./components/AfkModal').then((m) => ({ default: m.AfkModal }))
+);
+const SearchEventModal = lazy(() =>
+  import('./components/SearchEventModal').then((m) => ({ default: m.SearchEventModal }))
+);
+const OnboardingModal = lazy(() =>
+  import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+);
+const TerminalBootScreen = lazy(() =>
+  import('./components/TerminalBootScreen').then((m) => ({ default: m.TerminalBootScreen }))
+);
+
 const DEFAULT_COORDS: Coordinates = {
   x: 0,
   y: 0,
   lat: 51.4082,
   lng: 30.0631
 };
+
+const TabLoadingFallback = () => (
+  <div className="bg-[#101712] border border-[#233327] rounded-lg p-8 flex-1 flex items-center justify-center text-xs text-emerald-400/80 font-mono">
+    Завантаження модуля термінала...
+  </div>
+);
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabType>('map');
@@ -131,12 +154,11 @@ export default function App() {
     createDeathStash,
     claimOwnStash,
     tryLootForeignStashAt
-  } = useStashesAndCamps(notify);
+  } = useStashesAndCamps(notify, userId, coords);
 
   const currentOwnStash = getOwnStashAt(coords.lat, coords.lng);
   const currentForeignCamp = getForeignCampAt(coords.lat, coords.lng);
   const isUnconsciousState = player.hp <= 0 || player.conditions.includes('unconscious');
-  
 
   const {
     sectorSearches,
@@ -148,6 +170,7 @@ export default function App() {
     handleContinueSearch,
     handleCancelSearch
   } = useSectorSearch({
+    userId,
     coords,
     campCoords,
     player,
@@ -161,7 +184,7 @@ export default function App() {
     getForeignCampAt,
     tryLootForeignStashAt,
     syncGameState,
-    notify, 
+    notify,
     onLootPopup: setAcquiredLootPopup
   });
 
@@ -220,7 +243,8 @@ export default function App() {
           soundEngine.playClick();
         }
       }}
-      className="min-h-[100dvh] bg-[#0a0d0b] text-[#d3ded5] font-mono selection:bg-[#2b5936] selection:text-white relative overflow-x-hidden flex flex-col justify-between pb-[calc(60px+env(safe-area-inset-bottom))] md:pb-0">
+      className="min-h-[100dvh] bg-[#0a0d0b] text-[#d3ded5] font-mono selection:bg-[#2b5936] selection:text-white relative overflow-x-hidden flex flex-col justify-between pb-[calc(60px+env(safe-area-inset-bottom))] md:pb-0"
+    >
       <div className="pointer-events-none fixed inset-0 z-50 bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.02)_0%,transparent_100%)] opacity-80" />
       <div
         className="pointer-events-none fixed inset-0 z-50 opacity-20"
@@ -347,55 +371,63 @@ export default function App() {
         )}
 
         {activeTab === 'inventory' && (
-          <InventoryView
-            inventory={inventory}
-            coins={player.astatCoins}
-            onUseItem={handleUseItem}
-            onCraftItem={handleCraftItem}
-          />
+          <Suspense fallback={<TabLoadingFallback />}>
+            <InventoryView
+              inventory={inventory}
+              coins={player.astatCoins}
+              onUseItem={handleUseItem}
+              onCraftItem={handleCraftItem}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'quests' && (
-          <QuestsView
-            questsState={questsState}
-            onClaimReward={claimQuestReward}
-            onLocateTarget={(target) => {
-              setSelectedTarget({
-                lat: target.lat,
-                lng: target.lng,
-                dist: 0,
-                isFog: false,
-                data: {
-                  id: 'lore_target',
-                  name: target.targetName,
-                  icon: 'anomaly',
-                  radHazard: 0.25,
-                  desc: target.secretNote || 'Розсекречена точка за архівними даними.'
-                }
-              });
-              setActiveTab('map');
-              notify(`📍 Точку «${target.targetName}» позначено на тактичній карті.`, 'success');
-            }}
-          />
+          <Suspense fallback={<TabLoadingFallback />}>
+            <QuestsView
+              questsState={questsState}
+              onClaimReward={claimQuestReward}
+              onLocateTarget={(target) => {
+                setSelectedTarget({
+                  lat: target.lat,
+                  lng: target.lng,
+                  dist: 0,
+                  isFog: false,
+                  data: {
+                    id: 'lore_target',
+                    name: target.targetName,
+                    icon: 'anomaly',
+                    radHazard: 0.25,
+                    desc: target.secretNote || 'Розсекречена точка за архівними даними.'
+                  }
+                });
+                setActiveTab('map');
+                notify(`📍 Точку «${target.targetName}» позначено на тактичній карті.`, 'success');
+              }}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'radio' && (
-          <RadioView
-            messages={radioMessages}
-            player={player}
-            currentCoords={coords}
-            inventory={inventory}
-            onSendMessage={sendMessage}
-          />
+          <Suspense fallback={<TabLoadingFallback />}>
+            <RadioView
+              messages={radioMessages}
+              player={player}
+              currentCoords={coords}
+              inventory={inventory}
+              onSendMessage={sendMessage}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'profile' && (
-          <ProfileView
-            player={player}
-            campCoords={campCoords}
-            userEmail={userEmail}
-            onSignOut={signOut}
-          />
+          <Suspense fallback={<TabLoadingFallback />}>
+            <ProfileView
+              player={player}
+              campCoords={campCoords}
+              userEmail={userEmail}
+              onSignOut={signOut}
+            />
+          </Suspense>
         )}
       </main>
 
@@ -408,14 +440,16 @@ export default function App() {
       />
 
       {showAfkModal && expedition && (
-        <AfkModal
-          expedition={expedition}
-          coords={coords}
-          player={player}
-          environment={worldEnvironment}
-          onCancelExpedition={handleCancelExpedition}
-          onClose={() => setShowAfkModal(false)}
-        />
+        <Suspense fallback={null}>
+          <AfkModal
+            expedition={expedition}
+            coords={coords}
+            player={player}
+            environment={worldEnvironment}
+            onCancelExpedition={handleCancelExpedition}
+            onClose={() => setShowAfkModal(false)}
+          />
+        </Suspense>
       )}
 
       {acquiredLootPopup && (
@@ -426,113 +460,119 @@ export default function App() {
       )}
 
       {activeSearchEvent && (
-        <SearchEventModal
-          eventState={activeSearchEvent}
-          specialization={player.specialization}
-          searchesLeft={currentSectorSearchesLeft}
-          onSelectChoice={handleResolveSearchChoice}
-          onCancelSearch={handleCancelSearch}
-          onContinue={handleContinueSearch}
-          onClose={() => setActiveSearchEvent(null)}
-        />
+        <Suspense fallback={null}>
+          <SearchEventModal
+            eventState={activeSearchEvent}
+            specialization={player.specialization}
+            searchesLeft={currentSectorSearchesLeft}
+            onSelectChoice={handleResolveSearchChoice}
+            onCancelSearch={handleCancelSearch}
+            onContinue={handleContinueSearch}
+            onClose={() => setActiveSearchEvent(null)}
+          />
+        </Suspense>
       )}
 
       {!hasCompletedOnboarding && (
-        <OnboardingModal
-          userId={userId}
-          onSignIn={signInWithEmail}
-          onSignUp={signUpWithEmail}
-          onNotify={notify}
-          onComplete={async (data) => {
-            const isWater = Boolean(data.isWaterSpawn);
-            const isSoldier = data.specialization === 'soldier';
-            const startMaxHp = isSoldier ? 120 : 100;
-            const startHp = isWater ? 35 : isSoldier ? 102 : player.hp;
+        <Suspense fallback={null}>
+          <OnboardingModal
+            userId={userId}
+            onSignIn={signInWithEmail}
+            onSignUp={signUpWithEmail}
+            onNotify={notify}
+            onComplete={async (data) => {
+              const isWater = Boolean(data.isWaterSpawn);
+              const isSoldier = data.specialization === 'soldier';
+              const startMaxHp = isSoldier ? 120 : 100;
+              const startHp = isWater ? 35 : isSoldier ? 102 : player.hp;
 
-            const updatedPlayer: PlayerStats = {
-              ...player,
-              name: data.callsign,
-              callsign: data.callsign,
-              citizenship: data.citizenship,
-              specialization: data.specialization,
-              aggressorReason: data.aggressorReason,
-              astatCoins: 0,
-              hp: startHp,
-              maxHp: startMaxHp,
-              hunger: isWater ? 25 : player.hunger,
-              conditions: data.isZombified ? ['zombified'] : []
-            };
-
-            const initialInv = [...INITIAL_AWAKENING_INVENTORY];
-            const initialExplored = getSurroundingSectorKeys(data.startCoords.lat, data.startCoords.lng);
-
-            setPlayer(updatedPlayer);
-            setCoords(data.startCoords);
-            setCampCoords(null);
-            setInventory(initialInv);
-            setExploredSectors(initialExplored);
-
-            setHasCompletedOnboarding(true);
-            setIsBooting(true);
-
-            try {
-              if (!userId) {
-                notify('Помилка: сесія авторизації не знайдена.', 'danger');
-                return;
-              }
-
-              localStorage.setItem('astat_player_id', userId);
-
-              const { error } = await supabase.from('players').upsert({
-                id: userId,
-                email: userEmail || undefined,
+              const updatedPlayer: PlayerStats = {
+                ...player,
+                name: data.callsign,
                 callsign: data.callsign,
                 citizenship: data.citizenship,
                 specialization: data.specialization,
-                hp: updatedPlayer.hp,
-                hunger: updatedPlayer.hunger,
-                microchips: 0,
-                lat: data.startCoords.lat,
-                lng: data.startCoords.lng,
-                camp_lat: null,
-                camp_lng: null,
-                conditions: updatedPlayer.conditions,
-                inventory: initialInv,
-                explored_sectors: initialExplored,
-                updated_at: new Date().toISOString()
-              });
+                aggressorReason: data.aggressorReason,
+                astatCoins: 0,
+                hp: startHp,
+                maxHp: startMaxHp,
+                hunger: isWater ? 25 : player.hunger,
+                conditions: data.isZombified ? ['zombified'] : []
+              };
 
-              if (error) {
-                console.warn('Помилка збереження гравця в Supabase:', error.message);
+              const initialInv = [...INITIAL_AWAKENING_INVENTORY];
+              const initialExplored = getSurroundingSectorKeys(data.startCoords.lat, data.startCoords.lng);
+
+              setPlayer(updatedPlayer);
+              setCoords(data.startCoords);
+              setCampCoords(null);
+              setInventory(initialInv);
+              setExploredSectors(initialExplored);
+
+              setHasCompletedOnboarding(true);
+              setIsBooting(true);
+
+              try {
+                if (!userId) {
+                  notify('Помилка: сесія авторизації не знайдена.', 'danger');
+                  return;
+                }
+
+                localStorage.setItem('astat_player_id', userId);
+
+                const { error } = await supabase.from('players').upsert({
+                  id: userId,
+                  email: userEmail || undefined,
+                  callsign: data.callsign,
+                  citizenship: data.citizenship,
+                  specialization: data.specialization,
+                  hp: updatedPlayer.hp,
+                  hunger: updatedPlayer.hunger,
+                  microchips: 0,
+                  lat: data.startCoords.lat,
+                  lng: data.startCoords.lng,
+                  camp_lat: null,
+                  camp_lng: null,
+                  conditions: updatedPlayer.conditions,
+                  inventory: initialInv,
+                  explored_sectors: initialExplored,
+                  updated_at: new Date().toISOString()
+                });
+
+                if (error) {
+                  console.warn('Помилка збереження гравця в Supabase:', error.message);
+                }
+              } catch (err) {
+                console.warn('Не вдалося зберегти гравця в Supabase:', err);
               }
-            } catch (err) {
-              console.warn('Не вдалося зберегти гравця в Supabase:', err);
-            }
 
-            if (isWater) {
-              notify(`🌊 ДЕСАНТУВАННЯ У ВОДУ! Штраф: -50 HP, ситість 25%!`, 'danger');
-            }
-            if (data.isZombified) {
-              notify(`⚠️ Громадянство країни-агресора: отримано постійну мітку "Зомбований" (-80% мікросхем)!`, 'danger');
-            }
-          }}
-        />
+              if (isWater) {
+                notify(`🌊 ДЕСАНТУВАННЯ У ВОДУ! Штраф: -50 HP, ситість 25%!`, 'danger');
+              }
+              if (data.isZombified) {
+                notify(`⚠️ Громадянство країни-агресора: отримано постійну мітку "Зомбований" (-80% схем)!`, 'danger');
+              }
+            }}
+          />
+        </Suspense>
       )}
 
       {isBooting && (
-        <TerminalBootScreen
-          callsign={player.callsign}
-          coords={coords}
-          specialization={player.specialization}
-          onBootComplete={() => {
-            setIsBooting(false);
-            notify('📡 Тактичний термінал запущено. Карта секторів активна.', 'success');
-          }}
-        />
+        <Suspense fallback={null}>
+          <TerminalBootScreen
+            callsign={player.callsign}
+            coords={coords}
+            specialization={player.specialization}
+            onBootComplete={() => {
+              setIsBooting(false);
+              notify('📡 Тактичний термінал запущено. Карта секторів активна.', 'success');
+            }}
+          />
+        </Suspense>
       )}
 
       <footer className="border-t border-[#1d2720] bg-[#0c120e] px-4 py-2 text-[10px] text-[#556b5b] hidden md:flex flex-wrap items-center justify-between gap-2">
-        <div>ASTAT HYBRID RPG ENGINE • UA-АНТИМАТЕРІЯ • УКРАЇНСЬКА ЛОКАЛІЗАЦІЯ</div>
+        <div>ASTAT HYBRID RPG ENGINE v0.0.91 • UA-АНТИМАТЕРІЯ • УКРАЇНСЬКА ЛОКАЛІЗАЦІЯ</div>
         <div className="flex items-center gap-3">
           <span>GPS: {coords.lat.toFixed(5)}° N, {coords.lng.toFixed(5)}° E</span>
           <span>Статус зв'язку: АКТИВНИЙ</span>

@@ -5,8 +5,6 @@ import {
   BookOpen,
   CheckCircle2,
   Gift,
-  Cpu,
-  Package,
   Sparkles,
   HelpCircle,
   MapPin,
@@ -17,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { PlayerQuestsMap, QuestCategory, RevealedLoreTarget } from '../types/game';
 import { GAME_QUESTS } from '../constants/quests';
+import { ItemIcon } from './ItemIcon';
 
 interface QuestsViewProps {
   questsState: PlayerQuestsMap;
@@ -409,13 +408,14 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                   <span className="text-[#73917b] font-semibold">Нагорода:</span>
                   {quest.reward.microchips && quest.reward.microchips > 0 && (
                     <span
-                      className={`px-2 py-0.5 rounded border font-bold flex items-center gap-1 ${
+                      className={`px-2 py-0.5 rounded border font-bold flex items-center gap-1.5 ${
                         state.claimed
                           ? 'bg-[#101c14] border-emerald-800/50 text-emerald-400/70'
                           : 'bg-[#16261b] border-[#2d5238] text-emerald-300'
                       }`}
                     >
-                      <Cpu className="w-3 h-3" /> +{quest.reward.microchips} схем
+                      <ItemIcon id="microchip" type="chips" size="xs" className="w-4 h-4 rounded" />
+                      <span>+{quest.reward.microchips} схем</span>
                       {state.claimed && <Check className="w-3 h-3 ml-0.5" />}
                     </span>
                   )}
@@ -429,7 +429,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                             ? 'Видається після прибуття у сектор за розшифрованими координатами'
                             : undefined
                         }
-                        className={`px-2 py-0.5 rounded border font-semibold flex items-center gap-1 ${
+                        className={`px-2 py-0.5 rounded border font-semibold flex items-center gap-1.5 ${
                           isPhase2
                             ? 'bg-cyan-950/40 border-cyan-700/60 text-cyan-200'
                             : isItemLockedAtTarget
@@ -437,11 +437,15 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                             : 'bg-[#16221a] border-[#2a4532] text-slate-200'
                         }`}
                       >
-                        {isItemLockedAtTarget ? (
-                          <Lock className="w-3 h-3 text-amber-400" />
-                        ) : (
-                          <Package className="w-3 h-3 text-amber-400" />
-                        )}
+                        <ItemIcon
+                          id={item.id}
+                          type={item.type}
+                          imageUrl={item.imageUrl}
+                          alt={item.name}
+                          size="xs"
+                          className="w-4 h-4 rounded"
+                        />
+                        {isItemLockedAtTarget && <Lock className="w-3 h-3 text-amber-400 shrink-0" />}
                         <span>
                           {item.name} x{item.count}
                           {isItemLockedAtTarget ? ' (на точці)' : ''}

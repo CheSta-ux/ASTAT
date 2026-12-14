@@ -13,6 +13,7 @@ import type { InventoryItem } from '../types/game';
 
 export const getItemImageSrc = (id: string, customUrl?: string): string => {
   if (customUrl) return customUrl;
+  if (id === 'isotope') return '/items/astat_shard.webp';
   if (id === 'clue_lab_pass') return '/items/access_keycard.webp';
   if (id === 'clue_anom_diary') return '/items/field_diary.webp';
   if (id === 'clue_art_map' || id === 'clue_chip_map' || id === 'clue_lab_map') {

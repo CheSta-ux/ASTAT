@@ -19,6 +19,7 @@ import type { ForeignStashLootResult } from './useStashesAndCamps';
 import type { NotifyFn } from './useNotifications';
 
 interface UseSectorSearchProps {
+  userId?: string | null;
   coords: Coordinates;
   campCoords: Coordinates | null;
   player: PlayerStats;
@@ -40,6 +41,7 @@ interface UseSectorSearchProps {
 }
 
 export function useSectorSearch({
+  userId,
   coords,
   campCoords,
   player,
@@ -56,9 +58,16 @@ export function useSectorSearch({
   syncGameState,
   notify
 }: UseSectorSearchProps) {
-  const [sectorSearches, setSectorSearches] = useState<Record<string, SectorSearchRecord>>(loadSectorSearchHistory);
+  const [sectorSearches, setSectorSearches] = useState<Record<string, SectorSearchRecord>>(() =>
+    loadSectorSearchHistory(userId)
+  );
   const [activeSearchEvent, setActiveSearchEvent] = useState<ActiveSearchEventState | null>(null);
 
+  useEffect(() => {
+    setSectorSearches(loadSectorSearchHistory(userId));
+  }, [userId]);
+
+  // Етап 1: Відкриття вікна розвідки (перевірка умов БЕЗ передчасного списання ситості та спроб)
   const handleSearch = useCallback(async () => {
     if (isUnconscious || player.hp <= 0) {
       setActiveSearchEvent(null);
@@ -107,17 +116,6 @@ export function useSectorSearch({
       return;
     }
 
-    const { updatedMap, newStatus } = recordSectorSearch(coords.lat, coords.lng, sectorSearches);
-    setSectorSearches(updatedMap);
-
-    const updatedPlayer: PlayerStats = {
-      ...player,
-      hunger: Math.max(0, player.hunger - 4),
-      searchesLeft: newStatus.searchesLeft
-    };
-    setPlayer(updatedPlayer);
-    syncGameState(updatedPlayer);
-
     const sectorKey = `${coords.lat.toFixed(5)}-${coords.lng.toFixed(5)}`;
     const cached = getCachedSectorTerrain(coords.lat, coords.lng);
     const terrain =
@@ -153,9 +151,9 @@ export function useSectorSearch({
     campCoords,
     getForeignCampAt,
     sectorSearches,
-    player,
-    setPlayer,
-    syncGameState,
+    player.hp,
+    player.hunger,
+    player.specialization,
     notify,
     activeSearchEvent?.scenario.id
   ]);
@@ -276,7 +274,7 @@ export function useSectorSearch({
           }
         }
 
-        // Перевірка знаходження фізичної зачіпки (листа, записки, клаптика карти)
+        // Перевірка знаходження фізичної зачіпки
         const ownedIds = new Set(nextInventory.map((i) => i.id));
         const foundClueItem = rollLoreClueDrop(sectorBiome, sectorName, ownedIds);
         if (foundClueItem) {
@@ -336,7 +334,7 @@ export function useSectorSearch({
             narrative: choice.successNarrative,
             foundItem: foundItem.id !== 'microchip' ? foundItem : undefined,
             foundClueItem: foundClueItem
-              ? { name: foundClueItem.name, fullText: foundClueItem.fullText }
+              ? { id: foundClueItem.id, name: foundClueItem.name, fullText: foundClueItem.fullText }
               : undefined,
             chipsFound: chipsFound > 0 ? chipsFound : undefined,
             healedHp: healedHp > 0 ? healedHp : undefined,
@@ -351,7 +349,6 @@ export function useSectorSearch({
           }
         });
 
-        // Візуальний попап усіх знайдених предметів та схем
         const popupItems: InventoryItem[] = [];
         if (foundItem.id !== 'microchip') {
           popupItems.push(foundItem);
@@ -444,21 +441,58 @@ export function useSectorSearch({
     return () => clearInterval(timer);
   }, [activeSearchEvent]);
 
-  // Вибір тактики запускає процес обшуку з таймером (15 / 20 / 10 с)
+  // Етап 2: Вибір тактики списує -4% ситості, фіксує спробу сектора та запускає таймер (15 / 20 / 10 с)
   const handleResolveSearchChoice = useCallback(
     async (choice: SearchEventChoice) => {
       if (!activeSearchEvent || activeSearchEvent.resolved || activeSearchEvent.inProgress) return;
 
+      if (isUnconscious || player.hp <= 0 || expedition) {
+        setActiveSearchEvent(null);
+        return;
+      }
+
+      const currentStatus = getSectorSearchStatus(coords.lat, coords.lng, sectorSearches);
+      if (currentStatus.isDepleted) {
+        setActiveSearchEvent(null);
+        notify(
+          `Сектор зачищено! Повторний огляд через ${formatCooldownTimer(currentStatus.cooldownRemainingMs)}`,
+          'warn'
+        );
+        return;
+      }
+
+      if (player.hunger < 4) {
+        setActiveSearchEvent(null);
+        notify('Занадто низька ситість для обшуку (-4% потрібно).', 'danger');
+        return;
+      }
+
+      const now = Date.now();
+      const { updatedMap, newStatus } = recordSectorSearch(
+        coords.lat,
+        coords.lng,
+        sectorSearches,
+        now,
+        userId
+      );
+      setSectorSearches(updatedMap);
+
+      const updatedPlayer: PlayerStats = {
+        ...player,
+        hunger: Math.max(0, player.hunger - 4),
+        searchesLeft: newStatus.searchesLeft
+      };
+      setPlayer(updatedPlayer);
+      syncGameState(updatedPlayer);
+
       let durationSec = 15;
       if (choice.riskLevel === 'high') durationSec = 20;
       else if (choice.riskLevel === 'class') durationSec = 10;
-      else durationSec = 15;
 
       if (player.specialization === 'scout' && choice.riskLevel !== 'class') {
         durationSec = Math.max(3, Number((durationSec * 0.85).toFixed(1)));
       }
 
-      const now = Date.now();
       setActiveSearchEvent({
         ...activeSearchEvent,
         inProgress: {
@@ -469,7 +503,19 @@ export function useSectorSearch({
         }
       });
     },
-    [activeSearchEvent, player.specialization]
+    [
+      activeSearchEvent,
+      isUnconscious,
+      expedition,
+      coords.lat,
+      coords.lng,
+      sectorSearches,
+      userId,
+      player,
+      setPlayer,
+      syncGameState,
+      notify
+    ]
   );
 
   const handleCancelSearch = useCallback(() => {

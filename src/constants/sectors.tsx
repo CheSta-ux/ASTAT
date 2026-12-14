@@ -81,5 +81,5 @@ export const INITIAL_INVENTORY: InventoryItem[] = [
   { id: 'bandage', name: 'Гемостатичний бинт', count: 2, type: 'medical_bleed', value: 20, desc: 'Зупиняє кровотечу і повертає 20 HP.' },
   { id: 'antirad', name: 'Ампула "Астат-Блок"', count: 1, type: 'medical_rad', value: 0, desc: 'Нейтралізує гострий радіаційний синдром.' },
   { id: 'scrap', name: 'Електронний брухт', count: 8, type: 'material', value: 5, desc: 'Цінні радіодеталі для модифікацій табору.' },
-  { id: 'isotope', name: 'Осколок Астату-211', count: 2, type: 'rare', value: 50, desc: 'Надважка аномальна фракція для експедиційного синтезу.' }
+  { id: 'astat_shard', name: 'Осколок Астату-211', count: 2, type: 'rare', value: 50, desc: 'Надважка аномальна фракція для експедиційного синтезу.' }
 ];

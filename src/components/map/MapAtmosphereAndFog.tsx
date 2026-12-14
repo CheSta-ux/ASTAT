@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import type { WorldEnvironment } from '../../types/game';
+import { parseSectorKey } from '../../utils/coordinates';
 import { FOG_OVERFLOW, latLngToWorldPixel } from './mapHelpers';
 
 interface MapAtmosphereAndFogProps {
@@ -55,13 +56,9 @@ export const MapAtmosphereAndFog = React.memo<MapAtmosphereAndFogProps>(({
   const exploredWorldPoints = useMemo(() => {
     const pts: Array<{ x: number; y: number }> = [];
     for (let i = 0; i < exploredSectors.length; i++) {
-      const parts = exploredSectors[i].split('-');
-      if (parts.length >= 2) {
-        const sLat = parseFloat(parts[0]);
-        const sLng = parseFloat(parts[1]);
-        if (!Number.isNaN(sLat) && !Number.isNaN(sLng)) {
-          pts.push(latLngToWorldPixel(sLat, sLng, zoom));
-        }
+      const parsed = parseSectorKey(exploredSectors[i]);
+      if (parsed) {
+        pts.push(latLngToWorldPixel(parsed.lat, parsed.lng, zoom));
       }
     }
     return pts;

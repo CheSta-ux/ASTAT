@@ -8,7 +8,8 @@ import type {
 import {
   calculateHaversineDistanceMeters,
   offsetGeoBySectors,
-  calculateRealisticTravelTime
+  calculateRealisticTravelTime,
+  parseSectorKey
 } from '../utils/coordinates';
 import { createSectorData } from '../utils/sectorGenerator';
 import {
@@ -359,18 +360,13 @@ export function useMapGridAndCamera({
     for (let i = 0; i < exploredSectors.length; i++) {
       const key = exploredSectors[i];
       if (map.has(key)) continue;
-      const parts = key.split('-');
-      if (parts.length >= 2) {
-        const sLat = parseFloat(parts[0]);
-        const sLng = parseFloat(parts[1]);
-        if (
-          !Number.isNaN(sLat) &&
-          !Number.isNaN(sLng) &&
-          Math.abs(sLat - centerGeo.lat) < 0.02 &&
-          Math.abs(sLng - centerGeo.lng) < 0.032
-        ) {
-          map.set(key, { lat: sLat, lng: sLng, key });
-        }
+      const parsed = parseSectorKey(key);
+      if (
+        parsed &&
+        Math.abs(parsed.lat - centerGeo.lat) < 0.02 &&
+        Math.abs(parsed.lng - centerGeo.lng) < 0.032
+      ) {
+        map.set(key, { lat: parsed.lat, lng: parsed.lng, key });
       }
     }
 
