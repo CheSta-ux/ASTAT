@@ -220,7 +220,7 @@ export default function App() {
           soundEngine.playClick();
         }
       }}
-      className="min-h-[100dvh] bg-[#0a0d0b] text-[#d3ded5] font-mono selection:bg-[#2b5936] selection:text-white relative overflow-x-hidden flex flex-col justify-between pb-24 md:pb-0"    >
+      className="min-h-[100dvh] bg-[#0a0d0b] text-[#d3ded5] font-mono selection:bg-[#2b5936] selection:text-white relative overflow-x-hidden flex flex-col justify-between pb-[calc(60px+env(safe-area-inset-bottom))] md:pb-0">
       <div className="pointer-events-none fixed inset-0 z-50 bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.02)_0%,transparent_100%)] opacity-80" />
       <div
         className="pointer-events-none fixed inset-0 z-50 opacity-20"
@@ -307,7 +307,7 @@ export default function App() {
       )}
 
       {/* Основний робочий простір */}
-      <main className="max-w-7xl mx-auto w-full p-3 md:p-5 flex-1 flex flex-col gap-4">
+      <main className="max-w-7xl mx-auto w-full px-2.5 py-2 md:p-5 flex-1 flex flex-col gap-3 md:gap-4">
         <DesktopTabs
           activeTab={activeTab}
           setActiveTab={setActiveTab}

@@ -291,7 +291,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 sm:gap-4 flex-1">
-      <div className="lg:col-span-2 bg-[#060a08] border border-[#233327] rounded-lg p-2.5 sm:p-4 flex flex-col justify-between shadow-2xl relative h-[70dvh] min-h-[430px] sm:h-[600px] lg:h-auto lg:min-h-[650px]">
+      <div className="lg:col-span-2 bg-[#060a08] border border-[#233327] rounded-lg p-2.5 sm:p-4 flex flex-col justify-between shadow-2xl relative flex-1 min-h-[420px] sm:min-h-[580px] lg:min-h-[650px]">
         {/* Верхня панель карти */}
         <div className="flex items-center justify-between gap-1.5 mb-2 text-xs z-30">
           <div className="flex items-center gap-1.5 min-w-0">

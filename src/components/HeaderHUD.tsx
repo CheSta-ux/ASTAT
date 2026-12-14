@@ -1,10 +1,36 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Heart, Flame, Shield, Sparkles, Coins, Copy, Check, 
-  Activity, AlertTriangle, Bed, Utensils, Crosshair, X,
-  Maximize2, Minimize2, Sun, Moon, Sunset, Sunrise,
-  Cloud, CloudRain, CloudSnow, CloudFog, CloudLightning, Wind, Compass,
-  Volume2, VolumeX
+import {
+  Heart,
+  Flame,
+  Shield,
+  Sparkles,
+  Coins,
+  Copy,
+  Check,
+  Activity,
+  AlertTriangle,
+  Bed,
+  Utensils,
+  Crosshair,
+  X,
+  Maximize2,
+  Minimize2,
+  Sun,
+  Moon,
+  Sunset,
+  Sunrise,
+  Cloud,
+  CloudRain,
+  CloudSnow,
+  CloudFog,
+  CloudLightning,
+  Wind,
+  Compass,
+  Volume2,
+  VolumeX,
+  Droplets,
+  Radiation,
+  Skull
 } from 'lucide-react';
 import type { PlayerStats, WorldEnvironment } from '../types/game';
 import { TOKEN_CONFIG } from '../constants/token';
@@ -21,20 +47,27 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
 
   const renderEnvIcon = () => {
     if (!environment) return <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
-    if (environment.weatherCategory === 'storm') return <CloudLightning className="w-3.5 h-3.5 text-purple-400 animate-pulse shrink-0" />;
-    if (environment.weatherCategory === 'rain') return <CloudRain className="w-3.5 h-3.5 text-cyan-400 shrink-0" />;
-    if (environment.weatherCategory === 'snow') return <CloudSnow className="w-3.5 h-3.5 text-sky-200 shrink-0" />;
-    if (environment.weatherCategory === 'fog') return <CloudFog className="w-3.5 h-3.5 text-slate-300 shrink-0" />;
-    if (environment.dayPhase === 'night') return <Moon className="w-3.5 h-3.5 text-indigo-300 shrink-0" />;
-    if (environment.dayPhase === 'dawn') return <Sunrise className="w-3.5 h-3.5 text-amber-300 shrink-0" />;
-    if (environment.dayPhase === 'dusk') return <Sunset className="w-3.5 h-3.5 text-orange-400 shrink-0" />;
-    if (environment.weatherCategory === 'cloudy') return <Cloud className="w-3.5 h-3.5 text-slate-300 shrink-0" />;
+    if (environment.weatherCategory === 'storm')
+      return <CloudLightning className="w-3.5 h-3.5 text-purple-400 animate-pulse shrink-0" />;
+    if (environment.weatherCategory === 'rain')
+      return <CloudRain className="w-3.5 h-3.5 text-cyan-400 shrink-0" />;
+    if (environment.weatherCategory === 'snow')
+      return <CloudSnow className="w-3.5 h-3.5 text-sky-200 shrink-0" />;
+    if (environment.weatherCategory === 'fog')
+      return <CloudFog className="w-3.5 h-3.5 text-slate-300 shrink-0" />;
+    if (environment.dayPhase === 'night')
+      return <Moon className="w-3.5 h-3.5 text-indigo-300 shrink-0" />;
+    if (environment.dayPhase === 'dawn')
+      return <Sunrise className="w-3.5 h-3.5 text-amber-300 shrink-0" />;
+    if (environment.dayPhase === 'dusk')
+      return <Sunset className="w-3.5 h-3.5 text-orange-400 shrink-0" />;
+    if (environment.weatherCategory === 'cloudy')
+      return <Cloud className="w-3.5 h-3.5 text-slate-300 shrink-0" />;
     return <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
   };
 
   const [copied, setCopied] = useState(false);
   const [isAppFullscreen, setIsAppFullscreen] = useState(false);
-
   const [isMuted, setIsMuted] = useState<boolean>(() => soundEngine.getMuted());
 
   const toggleSound = () => {
@@ -47,6 +80,7 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
   const isBleeding = player.conditions.includes('bleeding');
   const isRadiation = player.conditions.includes('radiation');
   const isZombified = player.conditions.includes('zombified');
+  const hasAnyStatus = isComfort || isBleeding || isRadiation || isZombified;
 
   useEffect(() => {
     const syncFullscreenState = () => {
@@ -102,174 +136,252 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const hpPercent = Math.round((player.hp / player.maxHp) * 100);
+  const hpPercent = Math.max(0, Math.min(100, Math.round((player.hp / player.maxHp) * 100)));
 
   return (
     <>
-      <header className="bg-[#0b120d] border-b border-[#233a2a] px-3 sm:px-4 md:px-6 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 sticky top-0 z-40 select-none shadow-lg">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3">
-          
-          {/* Верхній ряд: Логотип + Активні статуси + Повний екран застосунку */}
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2.5 shrink-0">
-              <div className="w-8 h-8 rounded bg-[#132418] border border-[#2d5939] flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4 text-emerald-400 animate-pulse" />
+      <header className="bg-[#0b120d]/95 backdrop-blur-md border-b border-[#213627] px-2.5 sm:px-4 md:px-6 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sticky top-0 z-40 select-none shadow-md">
+        <div className="max-w-7xl mx-auto flex flex-col gap-1.5">
+          {/* Основний рівень: на мобільних 2 акуратні рядки, на ПК (lg+) — один просторий рядок */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-1.5 lg:gap-4">
+            {/* Рядок 1: Бренд зліва + Метео та системні кнопки справа (завжди в 1 лінію без переносів) */}
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-[#122317] border border-[#2b5436] flex items-center justify-center shrink-0">
+                  <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
+                </div>
+                <div className="leading-none">
+                  <div className="hidden sm:block text-[9px] uppercase tracking-widest text-[#6da87d] font-mono mb-0.5">
+                    SURVIVAL V1.0
+                  </div>
+                  <div className="text-sm font-extrabold text-slate-100 tracking-wider flex items-center gap-1.5">
+                    <span>ASTAT</span>
+                    <span className="text-[8.5px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-600/70 text-emerald-300">
+                      TESTnet
+                    </span>
+                  </div>
+                </div>
               </div>
-              <div>
-                <div className="text-[10px] uppercase tracking-widest text-[#76b888] font-mono leading-none">
-                  SURVIVAL V1.0
-                </div>
-                <div className="text-sm font-extrabold text-slate-100 tracking-wider flex items-center gap-1.5 leading-tight mt-0.5">
-                  ASTAT
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-600 text-emerald-300">
-                    TESTnet
-                  </span>
-                </div>
+
+              {/* Погода + Повний екран + Звук */}
+              <div className="flex items-center gap-1.5 shrink-0 font-mono text-[11px]">
+                {/* На десктопі (md+) статуси спокійно вміщуються тут */}
+                {hasAnyStatus && (
+                  <div className="hidden md:flex items-center gap-1.5 mr-1">
+                    {isComfort && (
+                      <span className="bg-[#122417] text-emerald-300 border border-emerald-700/80 px-2 py-0.5 rounded-md flex items-center gap-1 text-[10px]">
+                        <Shield className="w-3 h-3 text-emerald-400" /> Затишок
+                      </span>
+                    )}
+                    {isBleeding && (
+                      <button
+                        type="button"
+                        onClick={() => setActivePopup('hp')}
+                        className="bg-red-950/90 text-red-200 border border-red-500/80 px-2 py-0.5 rounded-md flex items-center gap-1 text-[10px] font-bold animate-pulse cursor-pointer"
+                      >
+                        <Droplets className="w-3 h-3 text-red-400" /> Кровотеча
+                      </button>
+                    )}
+                    {isRadiation && (
+                      <button
+                        type="button"
+                        onClick={() => setActivePopup('hp')}
+                        className="bg-amber-950/90 text-amber-200 border border-amber-500/80 px-2 py-0.5 rounded-md flex items-center gap-1 text-[10px] font-bold animate-pulse cursor-pointer"
+                      >
+                        <Radiation className="w-3 h-3 text-amber-400" /> Радіація
+                      </button>
+                    )}
+                    {isZombified && (
+                      <span className="bg-rose-950/95 text-rose-200 border border-rose-500/80 px-2 py-0.5 rounded-md flex items-center gap-1 text-[10px] font-bold">
+                        <Skull className="w-3 h-3 text-rose-400" /> Зомбований
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {environment && (
+                  <button
+                    type="button"
+                    onClick={() => setActivePopup('weather')}
+                    title="Відкрити метеозведення сектора"
+                    className={`h-7 px-2 rounded-md border flex items-center gap-1.5 whitespace-nowrap transition active:scale-95 cursor-pointer ${
+                      environment.dayPhase === 'night'
+                        ? 'bg-[#101524] text-indigo-200 border-indigo-700/70 hover:border-indigo-400'
+                        : 'bg-[#122017] text-slate-200 border-[#2b4d35] hover:border-emerald-400'
+                    }`}
+                  >
+                    {renderEnvIcon()}
+                    <span className="font-bold text-[11px]">{environment.localTimeStr}</span>
+                    <span className="text-[10.5px] opacity-90">
+                      {environment.temperature > 0
+                        ? `+${environment.temperature}°`
+                        : `${environment.temperature}°`}
+                    </span>
+                    <span className="hidden xl:inline text-[10.5px] opacity-80">
+                      • {environment.weatherLabel}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={toggleAppFullscreen}
+                  title={
+                    isAppFullscreen
+                      ? 'Вийти з повноекранного режиму'
+                      : 'Розгорнути застосунок на весь екран'
+                  }
+                  aria-label={
+                    isAppFullscreen
+                      ? 'Вийти з повноекранного режиму'
+                      : 'Розгорнути застосунок на весь екран'
+                  }
+                  className="h-7 px-2 rounded-md bg-[#122418] hover:bg-[#1c3825] active:scale-95 text-emerald-300 border border-[#2d5739] flex items-center justify-center gap-1 transition cursor-pointer"
+                >
+                  {isAppFullscreen ? (
+                    <>
+                      <Minimize2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span className="hidden xl:inline text-[10px] font-bold">Згорнути</span>
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span className="hidden xl:inline text-[10px] font-bold">Екран</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={toggleSound}
+                  title={isMuted ? 'Увімкнути тактичний звук' : 'Вимкнути звук'}
+                  aria-label={isMuted ? 'Увімкнути звук' : 'Вимкнути звук'}
+                  className={`h-7 w-7 rounded-md border flex items-center justify-center transition active:scale-95 cursor-pointer ${
+                    isMuted
+                      ? 'bg-[#171414] hover:bg-[#241c1c] text-[#7c8c80] border-[#2e3b31]'
+                      : 'bg-[#122418] hover:bg-[#1c3825] text-emerald-300 border-[#2d5739]'
+                  }`}
+                >
+                  {isMuted ? (
+                    <VolumeX className="w-3.5 h-3.5 text-rose-400/80 shrink-0" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  )}
+                </button>
               </div>
             </div>
 
-            {/* Статуси гравця та кнопка повноекранного режиму */}
-            <div className="flex flex-wrap items-center justify-end gap-1 text-[10px] sm:text-[11px] font-mono">
-              {isComfort && (
-                <span className="bg-[#122417] text-emerald-300 border border-emerald-700/80 px-2 py-0.5 rounded flex items-center gap-1 whitespace-nowrap">
-                  <Shield className="w-3 h-3 text-emerald-400 shrink-0" /> Затишок
+            {/* Рядок 2: Однорядкові компактні капсули HP, Ситості та Токена з міні-прогресбарами */}
+            <div className="grid grid-cols-3 sm:flex items-center gap-1.5 sm:gap-2 font-mono">
+              {/* 1. ЗДОРОВ'Я */}
+              <button
+                type="button"
+                onClick={() => setActivePopup('hp')}
+                className={`relative overflow-hidden flex items-center justify-center sm:justify-start gap-1.5 bg-[#111b14] hover:bg-[#19291e] active:scale-95 border px-2 sm:px-3 py-1.5 rounded-md cursor-pointer transition ${
+                  isBleeding ? 'border-red-500/80' : 'border-[#253b2c]'
+                }`}
+              >
+                <Heart
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    isBleeding ? 'text-red-500 animate-pulse' : 'text-red-400'
+                  }`}
+                />
+                <span className="text-[11px] sm:text-xs font-bold text-slate-100 whitespace-nowrap">
+                  {player.hp}
+                  <span className="text-[10px] font-normal text-[#789480]">/{player.maxHp}</span>
                 </span>
-              )}
+                <div
+                  className="absolute bottom-0 left-0 h-[2px] bg-red-500/75 transition-all duration-300"
+                  style={{ width: `${hpPercent}%` }}
+                />
+              </button>
+
+              {/* 2. СИТІСТЬ */}
+              <button
+                type="button"
+                onClick={() => setActivePopup('hunger')}
+                className={`relative overflow-hidden flex items-center justify-center sm:justify-start gap-1.5 bg-[#111b14] hover:bg-[#19291e] active:scale-95 border px-2 sm:px-3 py-1.5 rounded-md cursor-pointer transition ${
+                  player.hunger < 20 ? 'border-amber-500/80' : 'border-[#253b2c]'
+                }`}
+              >
+                <Flame
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    player.hunger < 20 ? 'text-amber-500 animate-bounce' : 'text-amber-400'
+                  }`}
+                />
+                <span className="text-[11px] sm:text-xs font-bold text-slate-100 whitespace-nowrap">
+                  {player.hunger}%
+                </span>
+                <div
+                  className="absolute bottom-0 left-0 h-[2px] bg-amber-400/75 transition-all duration-300"
+                  style={{ width: `${Math.max(0, Math.min(100, player.hunger))}%` }}
+                />
+              </button>
+
+              {/* 3. ТОКЕНИ ($AST211) */}
+              <button
+                type="button"
+                onClick={() => setActivePopup('token')}
+                className="flex items-center justify-center sm:justify-start gap-1.5 bg-[#142117] hover:bg-[#1c3021] active:scale-95 border border-[#2f573a] px-2 sm:px-3 py-1.5 rounded-md cursor-pointer transition min-w-0"
+              >
+                <Coins className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span className="text-[11px] sm:text-xs font-bold text-emerald-300 truncate">
+                  {tokenBalance.toFixed(0)}{' '}
+                  <span className="text-[10px] font-semibold text-[#79ab87]">
+                    {TOKEN_CONFIG.symbol}
+                  </span>
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Мобільна смужка активних станів/дебафів — рендериться ТІЛЬКИ якщо є активні ефекти */}
+          {hasAnyStatus && (
+            <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 font-mono text-[10px]">
               {isBleeding && (
-                <span className="bg-red-950/90 text-red-200 border border-red-600 px-2 py-0.5 rounded font-semibold animate-pulse whitespace-nowrap">
-                  🩸 Кровотеча
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setActivePopup('hp')}
+                  className="bg-red-950/90 text-red-200 border border-red-500/80 px-2 py-0.5 rounded flex items-center gap-1 font-bold animate-pulse shrink-0 cursor-pointer"
+                >
+                  <Droplets className="w-3 h-3 text-red-400 shrink-0" />
+                  <span>Кровотеча (-HP)</span>
+                </button>
               )}
               {isRadiation && (
-                <span className="bg-amber-950/90 text-amber-200 border border-amber-600 px-2 py-0.5 rounded font-semibold animate-pulse whitespace-nowrap">
-                  ☣️ Радіація
+                <button
+                  type="button"
+                  onClick={() => setActivePopup('hp')}
+                  className="bg-amber-950/90 text-amber-200 border border-amber-500/80 px-2 py-0.5 rounded flex items-center gap-1 font-bold animate-pulse shrink-0 cursor-pointer"
+                >
+                  <Radiation className="w-3 h-3 text-amber-400 shrink-0" />
+                  <span>Радіація</span>
+                </button>
+              )}
+              {isComfort && (
+                <span className="bg-[#122417] text-emerald-300 border border-emerald-700/80 px-2 py-0.5 rounded flex items-center gap-1 font-semibold shrink-0">
+                  <Shield className="w-3 h-3 text-emerald-400 shrink-0" />
+                  <span>Затишок</span>
                 </span>
               )}
               {isZombified && (
-                <span className="bg-red-900/95 text-red-100 border border-red-500 px-2 py-0.5 rounded font-bold whitespace-nowrap">
-                  Зомбований
+                <span className="bg-rose-950/95 text-rose-200 border border-rose-500/80 px-2 py-0.5 rounded flex items-center gap-1 font-bold shrink-0">
+                  <Skull className="w-3 h-3 text-rose-400 shrink-0" />
+                  <span>Зомбований (-80%)</span>
                 </span>
               )}
-
-              {environment && (
-                <button
-                  type="button"
-                  onClick={() => setActivePopup('weather')}
-                  title="Відкрити метеозведення сектора"
-                  className={`px-2 py-0.5 rounded border flex items-center gap-1.5 whitespace-nowrap transition active:scale-95 cursor-pointer ${
-                    environment.dayPhase === 'night'
-                      ? 'bg-[#101526] text-indigo-200 border-indigo-700/80 hover:border-indigo-400'
-                      : 'bg-[#122118] text-slate-200 border-[#2f543a] hover:border-emerald-400'
-                  }`}
-                >
-                  {renderEnvIcon()}
-                  <span className="font-bold">{environment.localTimeStr}</span>
-                  <span>
-                    {environment.temperature > 0 ? `+${environment.temperature}°` : `${environment.temperature}°`}
-                  </span>
-                  <span className="hidden sm:inline opacity-85">• {environment.weatherLabel}</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={toggleAppFullscreen}
-                title={isAppFullscreen ? 'Вийти з повноекранного режиму' : 'Розгорнути застосунок на весь екран'}
-                aria-label={isAppFullscreen ? 'Вийти з повноекранного режиму' : 'Розгорнути застосунок на весь екран'}
-                className="bg-[#132619] hover:bg-[#1d3b27] active:scale-95 text-emerald-300 border border-emerald-600/80 px-2 py-1 rounded flex items-center gap-1 whitespace-nowrap transition shadow-sm cursor-pointer ml-0.5"
-              >
-                {isAppFullscreen ? (
-                  <>
-                    <Minimize2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="hidden md:inline text-[10px] font-bold">Згорнути</span>
-                  </>
-                ) : (
-                  <>
-                    <Maximize2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="hidden md:inline text-[10px] font-bold">Весь екран</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={toggleSound}
-                title={isMuted ? 'Увімкнути тактичний звук' : 'Вимкнути звук'}
-                aria-label={isMuted ? 'Увімкнути звук' : 'Вимкнути звук'}
-                className={`px-2 py-1 rounded border flex items-center gap-1 whitespace-nowrap transition active:scale-95 cursor-pointer ml-0.5 ${
-                  isMuted
-                    ? 'bg-[#171414] hover:bg-[#241c1c] text-[#7c8c80] border-[#2e3b31]'
-                    : 'bg-[#132619] hover:bg-[#1d3b27] text-emerald-300 border-emerald-600/80'
-                }`}
-              >
-                {isMuted ? (
-                  <VolumeX className="w-3.5 h-3.5 text-rose-400/80 shrink-0" />
-                ) : (
-                  <Volume2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                )}
-              </button>
             </div>
-          </div>
-
-          {/* Індикатори показників */}
-          <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-2.5 font-mono">
-            {/* 1. ЗДОРОВ'Я */}
-            <div
-              onClick={() => setActivePopup('hp')}
-              className="flex items-center justify-center sm:justify-start gap-2 bg-[#121c15] hover:bg-[#1a2b20] active:scale-95 border border-[#294030] px-2.5 py-1.5 rounded cursor-pointer transition"
-            >
-              <Heart className={`w-4 h-4 shrink-0 ${isBleeding ? 'text-red-500 animate-pulse' : 'text-red-400'}`} />
-              <div className="text-[10px] text-[#8fa896] leading-tight text-left">
-                <span className="hidden sm:inline">ЗДОРОВ'Я</span>
-                <span className="sm:hidden">HP</span>
-                <div className="text-xs font-bold text-slate-100 whitespace-nowrap">
-                  {player.hp}<span className="text-[10px] text-[#7a9481]">/{player.maxHp}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* 2. СИТІСТЬ */}
-            <div
-              onClick={() => setActivePopup('hunger')}
-              className="flex items-center justify-center sm:justify-start gap-2 bg-[#121c15] hover:bg-[#1a2b20] active:scale-95 border border-[#294030] px-2.5 py-1.5 rounded cursor-pointer transition"
-            >
-              <Flame className={`w-4 h-4 shrink-0 ${player.hunger < 20 ? 'text-amber-500 animate-bounce' : 'text-amber-400'}`} />
-              <div className="text-[10px] text-[#8fa896] leading-tight text-left">
-                <span className="hidden sm:inline">СИТІСТЬ</span>
-                <span className="sm:hidden">ЇЖА</span>
-                <div className="text-xs font-bold text-slate-100 whitespace-nowrap">
-                  {player.hunger}%
-                </div>
-              </div>
-            </div>
-
-            {/* 3. ТОКЕНИ ($AST211) */}
-            <div
-              onClick={() => setActivePopup('token')}
-              className="flex items-center justify-center sm:justify-start gap-2 bg-[#172318] hover:bg-[#1f3323] active:scale-95 border border-[#3b6d47] px-2.5 py-1.5 rounded cursor-pointer transition"
-            >
-              <Coins className="w-4 h-4 text-emerald-400 shrink-0" />
-              <div className="text-[10px] text-[#9ebda6] leading-tight text-left">
-                <div className="text-[9px] font-bold text-amber-300 leading-none mb-0.5">
-                  {TOKEN_CONFIG.status}
-                </div>
-                <div className="text-xs font-bold text-emerald-300 whitespace-nowrap">
-                  {tokenBalance.toFixed(0)} <span className="text-[10px] text-[#79ab87]">{TOKEN_CONFIG.symbol}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
+          )}
         </div>
       </header>
 
       {/* Модальне вікно підказок */}
       {activePopup && (
-        <div 
+        <div
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 animate-in fade-in duration-200"
           onClick={() => setActivePopup(null)}
         >
-          <div 
+          <div
             className="bg-[#0e1611] border border-[#2b5936] rounded-xl p-4 sm:p-5 max-w-sm w-full shadow-2xl relative font-mono text-xs animate-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
@@ -294,26 +406,44 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
                 <div className="space-y-2 bg-[#09100b] p-3 rounded border border-[#1d2d21] text-xs">
                   <div className="flex justify-between gap-2">
                     <span className="text-[#87a68f]">Поточний рівень:</span>
-                    <b className="text-slate-100">{player.hp} з {player.maxHp} HP ({hpPercent}%)</b>
+                    <b className="text-slate-100">
+                      {player.hp} з {player.maxHp} HP ({hpPercent}%)
+                    </b>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span className="text-[#87a68f]">Критична межа:</span>
-                    <span className="text-red-400 font-bold text-right">&lt; 20 HP (ризик непритомності)</span>
+                    <span className="text-[#87a68f]">Активні ураження:</span>
+                    <span className="font-bold text-right">
+                      {isBleeding || isRadiation ? (
+                        <span className="text-red-400">
+                          {[isBleeding && 'Кровотеча', isRadiation && 'Радіація']
+                            .filter(Boolean)
+                            .join(', ')}
+                        </span>
+                      ) : (
+                        <span className="text-emerald-400">Немає</span>
+                      )}
+                    </span>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-[#87a68f]">Бонус класу:</span>
-                    <span className="text-emerald-400">{player.specialization === 'soldier' ? '+20% макс. HP' : 'Базовий'}</span>
+                    <span className="text-emerald-400">
+                      {player.specialization === 'soldier' ? '+20% макс. HP' : 'Базовий'}
+                    </span>
                   </div>
                 </div>
 
                 <div className="space-y-1.5 text-xs pt-1 text-[#a3b8a8]">
                   <div className="flex items-center gap-2 text-emerald-300">
                     <Bed className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span><b>Сон у таборі:</b> повне відновлення здоров'я.</span>
+                    <span>
+                      <b>Сон у таборі:</b> повне відновлення здоров'я.
+                    </span>
                   </div>
                   <div className="flex items-center gap-2 text-amber-300">
                     <Crosshair className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span><b>Медикаменти:</b> бинти, спирт і турнікети зупиняють кровотечу та лікують.</span>
+                    <span>
+                      <b>Медикаменти:</b> бинти й турнікети спиняють кров, антирад та йодид калію — радіацію.
+                    </span>
                   </div>
                 </div>
               </div>
@@ -332,7 +462,9 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
                 <div className="space-y-2 bg-[#09100b] p-3 rounded border border-[#1d2d21] text-xs">
                   <div className="flex justify-between gap-2">
                     <span className="text-[#87a68f]">Поточний рівень:</span>
-                    <b className="text-amber-300">{player.hunger}% з {player.maxHunger}%</b>
+                    <b className="text-amber-300">
+                      {player.hunger}% з {player.maxHunger}%
+                    </b>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-[#87a68f]">Витрата на огляд:</span>
@@ -347,11 +479,15 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
                 <div className="space-y-1.5 text-xs pt-1 text-[#a3b8a8]">
                   <div className="flex items-center gap-2 text-amber-300">
                     <Utensils className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span><b>Харчування:</b> армійський сухпай (+35%), гриби (+18%).</span>
+                    <span>
+                      <b>Харчування:</b> армійський сухпай (+35%), гриби (+18%).
+                    </span>
                   </div>
                   <div className="flex items-center gap-2 text-red-300">
                     <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-                    <span><b>Виснаження:</b> при 0% голоду починає падати HP.</span>
+                    <span>
+                      <b>Виснаження:</b> при 0% голоду починає падати HP.
+                    </span>
                   </div>
                 </div>
               </div>
@@ -363,7 +499,12 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-5 h-5 text-emerald-400 shrink-0" />
                     <div>
-                      <h3 className="font-bold text-emerald-300 text-sm">{TOKEN_CONFIG.name}</h3>
+                      <h3 className="font-bold text-emerald-300 text-sm">
+                        {TOKEN_CONFIG.name}{' '}
+                        <span className="text-[10px] text-amber-300 font-bold">
+                          [{TOKEN_CONFIG.status}]
+                        </span>
+                      </h3>
                       <div className="text-[11px] text-[#8ba893]">Нативний крипто-актив</div>
                     </div>
                   </div>
@@ -371,14 +512,16 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
                     onClick={handleCopyTicker}
                     className="text-[11px] text-[#8eb89b] hover:text-white flex items-center gap-1 bg-[#132418] px-2.5 py-1 rounded border border-[#2b5936] shrink-0"
                   >
-                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copied ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
                     {copied ? 'OK' : 'Тікер'}
                   </button>
                 </div>
 
-                <p className="text-xs text-[#a3b8a8] leading-relaxed">
-                  {TOKEN_CONFIG.desc}
-                </p>
+                <p className="text-xs text-[#a3b8a8] leading-relaxed">{TOKEN_CONFIG.desc}</p>
 
                 <div className="space-y-2 bg-[#09100b] p-3 rounded border border-[#1d2d21] text-xs">
                   <div className="flex justify-between gap-2">
@@ -387,7 +530,9 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-[#87a68f]">Поточний баланс:</span>
-                    <b className="text-emerald-300">{tokenBalance.toFixed(TOKEN_CONFIG.decimals)} {TOKEN_CONFIG.symbol}</b>
+                    <b className="text-emerald-300">
+                      {tokenBalance.toFixed(TOKEN_CONFIG.decimals)} {TOKEN_CONFIG.symbol}
+                    </b>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-[#87a68f]">Мережа:</span>
@@ -406,9 +551,7 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
                 <div className="flex items-center gap-2 border-b border-[#1f3826] pb-2.5 pr-6">
                   {renderEnvIcon()}
                   <div>
-                    <h3 className="font-bold text-slate-100 text-sm">
-                      Метеорологія та Час доби
-                    </h3>
+                    <h3 className="font-bold text-slate-100 text-sm">Метеорологія та Час доби</h3>
                     <div className="text-[11px] text-[#8ba893]">
                       {environment.dayPhaseLabel} • Локальний час {environment.localTimeStr}
                     </div>
@@ -419,7 +562,11 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
                   <div className="flex justify-between gap-2">
                     <span className="text-[#87a68f]">Погода в секторі:</span>
                     <b className="text-slate-100">
-                      {environment.weatherLabel} ({environment.temperature > 0 ? `+${environment.temperature}°C` : `${environment.temperature}°C`})
+                      {environment.weatherLabel} (
+                      {environment.temperature > 0
+                        ? `+${environment.temperature}°C`
+                        : `${environment.temperature}°C`}
+                      )
                     </b>
                   </div>
                   <div className="flex justify-between gap-2">
@@ -438,26 +585,40 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
                     <span className="text-[#87a68f] flex items-center gap-1">
                       <Compass className="w-3.5 h-3.5 text-emerald-400" /> Дальність радара:
                     </span>
-                    <b className={environment.radarRadiusMeters < 165 ? 'text-amber-300' : 'text-emerald-400'}>
-                      {environment.radarRadiusMeters} м {environment.radarRadiusMeters < 165 ? '(обмежено)' : '(повна)'}
+                    <b
+                      className={
+                        environment.radarRadiusMeters < 165 ? 'text-amber-300' : 'text-emerald-400'
+                      }
+                    >
+                      {environment.radarRadiusMeters} м{' '}
+                      {environment.radarRadiusMeters < 165 ? '(обмежено)' : '(повна)'}
                     </b>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-[#87a68f]">Швидкість маршу:</span>
-                    <b className={environment.speedMultiplier < 1 ? 'text-amber-300' : 'text-emerald-400'}>
+                    <b
+                      className={
+                        environment.speedMultiplier < 1 ? 'text-amber-300' : 'text-emerald-400'
+                      }
+                    >
                       {Math.round(environment.speedMultiplier * 100)}%
                     </b>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-[#87a68f]">Витрата ситості:</span>
-                    <b className={environment.hungerMultiplier > 1 ? 'text-amber-300' : 'text-emerald-400'}>
+                    <b
+                      className={
+                        environment.hungerMultiplier > 1 ? 'text-amber-300' : 'text-emerald-400'
+                      }
+                    >
                       {Math.round(environment.hungerMultiplier * 100)}%
                     </b>
                   </div>
                 </div>
 
                 <div className="text-[11px] text-[#9eb8a5] leading-relaxed">
-                  * Уночі, в туман та опади радіус живого огляду звужується, а мороз і негода збільшують витрату калорій під час переходів.
+                  * Уночі, в туман та опади радіус живого огляду звужується, а мороз і негода
+                  збільшують витрату калорій під час переходів.
                 </div>
               </div>
             )}

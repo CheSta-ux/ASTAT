@@ -94,7 +94,7 @@ export const MobileBottomNav: React.FC<NavigationProps> = ({
   unclaimedQuestsCount = 0
 }) => {
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#070e0a]/95 backdrop-blur-lg border-t border-[#1e3825] px-1.5 py-1.5 flex items-center justify-around shadow-[0_-8px_20px_rgba(0,0,0,0.8)]">
+    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#070e0a]/95 backdrop-blur-lg border-t border-[#1e3825] px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-center justify-around shadow-[0_-8px_20px_rgba(0,0,0,0.8)]">
       <button
         onClick={() => {
           if (isUnconscious) {
