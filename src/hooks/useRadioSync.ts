@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { PlayerStats, RadioMessage } from '../types/game';
 import { supabase } from '../lib/supabase';
+import { getPlayerRadiationLevel } from '../utils/radiationEngine';
 import type { NotifyFn } from './useNotifications';
 
 export function useRadioSync(player: PlayerStats, notify: NotifyFn) {
@@ -75,7 +76,7 @@ export function useRadioSync(player: PlayerStats, notify: NotifyFn) {
   const sendMessage = useCallback(
     async (text: string, type: 'local' | 'frequency', target: string) => {
       let msg = text;
-      if (player.conditions.includes('radiation')) {
+      if (getPlayerRadiationLevel(player) >= 65) {
         msg = msg
           .split('')
           .map((ch) => (Math.random() > 0.45 ? ['...', 'кхрр', 'шшш', '⚡', '~~'][Math.floor(Math.random() * 5)] : ch))
@@ -97,7 +98,7 @@ export function useRadioSync(player: PlayerStats, notify: NotifyFn) {
         notify('Помилка передачі сигналу в ефір', 'danger');
       }
     },
-    [player.conditions, player.callsign, player.name, notify]
+    [player.conditions, player.radiationLevel, player.callsign, player.name, notify]
   );
 
   return { radioMessages, sendMessage };

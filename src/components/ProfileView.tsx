@@ -1,5 +1,6 @@
 import React from 'react';
 import type { Coordinates, PlayerStats, Specialization } from '../types/game';
+import { getPlayerRadiationLevel } from '../utils/radiationEngine';
 
 interface ProfileViewProps {
   player: PlayerStats;
@@ -50,6 +51,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onSignOut
 }) => {
   const skills = SPEC_SKILLS[player.specialization] || SPEC_SKILLS.scout;
+  const radPercent = Math.round(getPlayerRadiationLevel(player));
 
   return (
     <div className="bg-[#101712] border border-[#233327] rounded-lg p-5 shadow-xl flex-1 flex flex-col md:flex-row gap-6">
@@ -140,7 +142,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             Діючі стани виживання
           </h3>
           <div className="mt-3 space-y-2 text-xs">
-            {player.conditions.length === 0 && (
+            {player.conditions.length === 0 && radPercent === 0 && (
               <div className="text-[#657d6b] italic">Немає активних статусних ефектів. Стан стабільний.</div>
             )}
             {player.conditions.includes('comfort') && (
@@ -153,11 +155,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <b>🩸 Глибока кровотеча:</b> Кожні 15 секунд знімає 2 HP та збільшує час будь-якого переходу вдвічі. Зупиняється бинтами, турнікетом або антисептиками.
               </div>
             )}
-            {player.conditions.includes('radiation') && (
-              <div className="bg-[#2b210e] border border-amber-600/50 p-2.5 rounded text-amber-200">
-                <b>☣️ Променеве отруєння:</b> Поза табором знімає 1 HP кожні 15 секунд та спотворює радіопередачі. Нейтралізується «Астат-Блоком» або йодидом калію.
+            {radPercent >= 100 ? (
+              <div className="bg-[#2b1212] border border-red-500/80 p-2.5 rounded text-red-200 animate-pulse">
+                <b>☢️ Гострий променевий синдром (100%):</b> Здоровʼя поступово падає (-1 HP / 6с), природне очищення за межами зони неможливе. Знімається лише спецпрепаратами («Астат-Блок», калію йодид, «Б-190», стабілізаційна капсула).
               </div>
-            )}
+            ) : radPercent > 0 ? (
+              <div className="bg-[#2b210e] border border-amber-600/50 p-2.5 rounded text-amber-200">
+                <b>☣️ Накопичене опромінення ({radPercent}%):</b> Зростає під час перебування під аномальною хмарою (сповільнюється захистом) та поступово зникає за межами радіоактивного сектора.
+              </div>
+            ) : null}
             {player.conditions.includes('zombified') && (
               <div className="bg-[#2d0f0f] border-2 border-red-600/80 p-3 rounded text-red-200 shadow-[0_0_15px_rgba(220,38,38,0.3)] space-y-1">
                 <div className="font-bold flex items-center gap-1.5 text-red-400">

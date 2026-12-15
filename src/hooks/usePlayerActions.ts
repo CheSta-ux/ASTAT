@@ -27,12 +27,21 @@ import {
   getUsableItemCount,
   performFieldRepair
 } from '../utils/equipmentSystem';
+import {
+  clampRadiation,
+  computeImmediateEntryPulse,
+  getAntiradDrugEffect,
+  getPlayerRadiationLevel,
+  saveRadiationLevel,
+  syncRadiationCondition
+} from '../utils/radiationEngine';
 import { saveActiveExpedition, getSurroundingSectorKeys } from './usePlayerPersistence';
 import { useGameLoop } from './useGameLoop';
 import type { NotifyFn } from './useNotifications';
 import type { CraftRecipe } from '../constants/craftingRecipes';
 
 interface UsePlayerActionsProps {
+  userId?: string | null;
   player: PlayerStats;
   setPlayer: React.Dispatch<React.SetStateAction<PlayerStats>>;
   inventory: InventoryItem[];
@@ -70,6 +79,7 @@ interface UsePlayerActionsProps {
 }
 
 export function usePlayerActions({
+  userId,
   player,
   setPlayer,
   inventory,
@@ -188,6 +198,7 @@ export function usePlayerActions({
     setExpedition(null);
     saveActiveExpedition(null);
     setInventory([]);
+    saveRadiationLevel(userId, 0);
 
     const respawnMaxHp = player.specialization === 'soldier' ? 120 : 100;
     const respawnHp = player.specialization === 'soldier' ? 72 : 60;
@@ -202,6 +213,7 @@ export function usePlayerActions({
       maxHp: respawnMaxHp,
       hunger: 60,
       astatCoins: 0,
+      radiationLevel: 0,
       conditions: preservedConditions,
       exploredCount: nextExplored.length
     };
@@ -226,6 +238,7 @@ export function usePlayerActions({
     );
     setActiveTab('map');
   }, [
+    userId,
     coords,
     inventory,
     player,
@@ -305,7 +318,7 @@ export function usePlayerActions({
       setExploredSectors(nextExplored);
 
       const loadout = computeActiveLoadout(inventory);
-      const isAnomalyDest = destSector.biomeType === 'anomaly' || Boolean(destSector.anomalyProfile);
+      const isAnomalyDest = Boolean(destSector.anomalyProfile) || destSector.biomeType === 'anomaly';
       const isCore = destSector.anomalyTier === 'core';
       const effectiveResist = loadout.getEffectiveHazardResist(destSector.anomalyProfile);
 
@@ -318,22 +331,19 @@ export function usePlayerActions({
         newHp = Math.max(5, newHp - penalty);
       }
 
-      let gotUnshieldedRad = false;
-      if (!isAtCamp && destSector.radHazard > 0.25) {
-        const mitigatedSectorRad = destSector.radHazard * (1 - effectiveResist);
-        if (Math.random() < mitigatedSectorRad && !conditions.includes('radiation')) {
-          conditions.push('radiation');
-        }
-      }
-
-      if (!isAtCamp && loadout.unshieldedArtifactsCount > 0 && !conditions.includes('radiation')) {
-        const rawArtifactRad = Math.min(0.48, loadout.unshieldedArtifactsCount * 0.12);
-        const mitigatedArtifactRad = rawArtifactRad * (1 - loadout.totalRadResist * 0.5);
-        if (Math.random() < mitigatedArtifactRad) {
-          conditions.push('radiation');
-          gotUnshieldedRad = true;
-        }
-      }
+      // Миттєвий вхідний імпульс опромінення при вході під аномальну хмару (далі % росте з часом кожні 3с)
+      const prevRad = getPlayerRadiationLevel(player);
+      const entryPulse = computeImmediateEntryPulse({
+        lat: destCoords.lat,
+        lng: destCoords.lng,
+        campCoords,
+        inventory
+      });
+      const artifactPulse =
+        !isAtCamp && loadout.unshieldedArtifactsCount > 0
+          ? loadout.unshieldedArtifactsCount * 1.2 * (1 - loadout.totalRadResist * 0.6)
+          : 0;
+      const nextRadiation = clampRadiation(prevRad + entryPulse + artifactPulse);
 
       if (distFromCamp >= 50) {
         conditions = conditions.filter((c) => c !== 'comfort');
@@ -341,18 +351,22 @@ export function usePlayerActions({
         conditions.push('comfort');
       }
 
+      conditions = syncRadiationCondition(conditions, nextRadiation);
+      saveRadiationLevel(userId, nextRadiation);
+
+      // Цільовий знос спорядження під час переходу крізь активну зону
       const transitWear: Partial<Record<EquipmentSlot, number>> = {};
       if (!isAtCamp) {
         if (isAnomalyDest || destSector.radHazard > 0.25) {
-          transitWear.head = isCore ? 8 : 4;
-          transitWear.body = isCore ? 8 : 4;
+          transitWear.head = isCore ? 6 : 3;
+          transitWear.body = isCore ? 6 : 3;
           if (
             isAnomalyDest &&
             loadout.slots.sensor &&
             (loadout.slots.sensor.item.id === 'dosimeter' ||
               loadout.slots.sensor.item.id === 'anomaly_detector')
           ) {
-            transitWear.sensor = isCore ? 4 : 2;
+            transitWear.sensor = isCore ? 3 : 2;
           }
         }
 
@@ -386,6 +400,7 @@ export function usePlayerActions({
         hunger: newHunger,
         searchesLeft: searchStatus.searchesLeft,
         conditions,
+        radiationLevel: nextRadiation,
         exploredCount: nextExplored.length
       };
 
@@ -400,11 +415,14 @@ export function usePlayerActions({
 
       if (wearReport.brokenNames.length > 0) {
         notify(`⚠️ Під час маршу зношено до 0%: ${wearReport.brokenNames.join(', ')}!`, 'warn');
-      } else if (gotUnshieldedRad) {
-        notify('☣️ Неекрановані артефакти в рюкзаку спричинили опромінення! Використовуйте свинцевий контейнер.', 'warn');
+      } else if (prevRad < 100 && nextRadiation >= 100) {
+        notify(
+          '☢️ ОПРОМІНЕННЯ ДОСЯГЛО 100%! Почалася втрата здоровʼя — прийміть спеціальний антирад-препарат!',
+          'danger'
+        );
       } else if (isAnomalyDest) {
         notify(
-          `⚡ Вхід у розлом: ${destSector.name} (Захист спорядження: ${Math.round(effectiveResist * 100)}%)`,
+          `☁️ Вхід під хмару (${destSector.name}): доза ${Math.round(nextRadiation)}%, захист ${Math.round(effectiveResist * 100)}%`,
           isCore ? 'danger' : 'warn'
         );
       } else if (searchStatus.isDepleted) {
@@ -414,6 +432,7 @@ export function usePlayerActions({
       }
     },
     [
+      userId,
       coords,
       campCoords,
       sectorSearches,
@@ -434,6 +453,11 @@ export function usePlayerActions({
   );
 
   useGameLoop({
+    userId,
+    coords,
+    campCoords,
+    inventory,
+    setInventory,
     expedition,
     setExpedition,
     onExpeditionComplete: handleExpeditionComplete,
@@ -525,26 +549,36 @@ export function usePlayerActions({
       return;
     }
 
-    const updatedConditions = player.conditions
-      .filter((c) => c === 'zombified' || c === 'comfort' || c === 'radiation')
+    const curRad = getPlayerRadiationLevel(player);
+    const isLocked100 = curRad >= 100;
+    const nextRad = isLocked100 ? 100 : 0;
+
+    let updatedConditions = player.conditions
+      .filter((c) => c === 'zombified' || c === 'comfort')
       .concat(player.conditions.includes('comfort') ? [] : ['comfort']);
+
+    updatedConditions = syncRadiationCondition(updatedConditions, nextRad);
+    saveRadiationLevel(userId, nextRad);
 
     const updatedPlayer: PlayerStats = {
       ...player,
       hp: player.maxHp,
       hunger: Math.min(player.maxHunger, player.hunger + 20),
+      radiationLevel: nextRad,
       conditions: updatedConditions
     };
 
     setPlayer(updatedPlayer);
     notify(
-      player.conditions.includes('radiation')
-        ? 'Ви поспали біля вогнища: HP відновлено (для зняття радіації потрібен антирад або майбутній Медблок).'
+      isLocked100
+        ? '☢️ Ви перепочили біля вогнища, але опромінення 100% знімається ЛИШЕ спецзасобами чи антирад-препаратами!'
+        : curRad > 0
+        ? 'Ви поспали біля вогнища. Здоровʼя відновлено, залишкове опромінення зійшло до 0%!'
         : 'Ви поспали біля вогнища. Здоров’я та сили відновлено!',
-      'success'
+      isLocked100 ? 'warn' : 'success'
     );
     syncGameState(updatedPlayer);
-  }, [coords, campCoords, player, setPlayer, notify, syncGameState]);
+  }, [userId, coords, campCoords, player, setPlayer, notify, syncGameState]);
 
   const handleRelocateCamp = useCallback(() => {
     const isFirstCamp = !campCoords;
@@ -612,7 +646,7 @@ export function usePlayerActions({
     (item: InventoryItem) => {
       if (item.count <= 0) return;
 
-      const updatedPlayer = { ...player };
+      const updatedPlayer: PlayerStats = { ...player };
 
       if (item.type === 'food') {
         const nutrition = item.value || 10;
@@ -636,15 +670,36 @@ export function usePlayerActions({
           notify(`Застосовано «${item.name}».${bleedText}${hpText}.`, 'success');
         }
       } else if (item.type === 'medical_rad') {
-        const hadRadiation = player.conditions.includes('radiation');
-        updatedPlayer.conditions = player.conditions.filter((c) => c !== 'radiation');
-        const statusText = hadRadiation ? 'радіацію нейтралізовано' : 'проведено радіопротекцію';
+        const prevRad = getPlayerRadiationLevel(player);
+        const drug = getAntiradDrugEffect(item, player.specialization);
+        const nextRad = clampRadiation(prevRad - drug.radReduce);
 
-        if (player.specialization === 'medic') {
-          updatedPlayer.hp = Math.min(player.maxHp, player.hp + 15);
-          notify(`Застосовано «${item.name}»: ${statusText}! Бонус медика: +15 HP.`, 'success');
+        updatedPlayer.radiationLevel = nextRad;
+        let nextConds = syncRadiationCondition(player.conditions, nextRad);
+
+        if (drug.hpRestore > 0) {
+          const nextHp = Math.min(player.maxHp, player.hp + drug.hpRestore);
+          updatedPlayer.hp = nextHp;
+          if (player.hp <= 0 && nextHp > 0) {
+            nextConds = nextConds.filter((c) => c !== 'unconscious');
+          }
+        }
+        updatedPlayer.conditions = nextConds;
+        saveRadiationLevel(userId, nextRad);
+
+        const hpBonusText = drug.hpRestore > 0 ? `, +${drug.hpRestore} HP` : '';
+        if (prevRad >= 100 && nextRad < 100) {
+          notify(
+            `🧪 Застосовано «${item.name}»: критичний синдром 100% знято (${Math.round(prevRad)}% → ${Math.round(nextRad)}%)${hpBonusText}!`,
+            'success'
+          );
+        } else if (prevRad > 0) {
+          notify(
+            `🧪 Застосовано «${item.name}»: опромінення знижено (${Math.round(prevRad)}% → ${Math.round(nextRad)}%)${hpBonusText}.`,
+            'success'
+          );
         } else {
-          notify(`Застосовано «${item.name}»: ${statusText}!`, 'success');
+          notify(`Застосовано «${item.name}»: проведено профілактичну радіопротекцію${hpBonusText}.`, 'info');
         }
       }
 
@@ -654,7 +709,7 @@ export function usePlayerActions({
       setInventory(nextInventory);
       syncGameState(updatedPlayer, nextInventory);
     },
-    [player, inventory, setPlayer, setInventory, notify, syncGameState]
+    [userId, player, inventory, setPlayer, setInventory, notify, syncGameState]
   );
 
   const handleCraftItem = useCallback(

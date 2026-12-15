@@ -1,21 +1,26 @@
 import React from 'react';
 import type { PlayerStats } from '../types/game';
+import { getPlayerRadiationLevel } from '../utils/radiationEngine';
 
 interface BiometricOverlayProps {
   player: PlayerStats;
 }
 
 export const BiometricOverlay: React.FC<BiometricOverlayProps> = ({ player }) => {
+  const radLevel = getPlayerRadiationLevel(player);
+  const isCriticalRad = radLevel >= 100;
+  const isRadiation = radLevel >= 25;
   const isCriticalHp = player.hp > 0 && player.hp <= 25;
   const isUnconscious = player.hp <= 0 || player.conditions.includes('unconscious');
   const isBleeding = player.conditions.includes('bleeding');
-  const isRadiation = player.conditions.includes('radiation');
   const isComfort =
     player.conditions.includes('comfort') && !isBleeding && !isRadiation && !isCriticalHp && !isUnconscious;
 
   if (!isCriticalHp && !isUnconscious && !isBleeding && !isRadiation && !isComfort) {
     return null;
   }
+
+  const radOpacity = isCriticalRad ? 0.85 : Math.min(0.72, 0.2 + (radLevel / 100) * 0.52);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-40 overflow-hidden">
@@ -33,14 +38,20 @@ export const BiometricOverlay: React.FC<BiometricOverlayProps> = ({ player }) =>
         />
       )}
 
-      {/* 2. Радіаційне ураження */}
+      {/* 2. Накопичене опромінення (від 25% до критичних 100%) */}
       {isRadiation && (
         <div
-          className="absolute inset-0 animate-pulse opacity-75"
+          className={`absolute inset-0 transition-opacity duration-500 ${
+            isCriticalRad ? 'animate-pulse' : ''
+          }`}
           style={{
-            background:
-              'radial-gradient(circle at 50% 50%, transparent 60%, rgba(180, 83, 9, 0.16) 84%, rgba(217, 119, 6, 0.34) 100%)',
-            boxShadow: 'inset 0 0 50px rgba(245, 158, 11, 0.25)'
+            opacity: radOpacity,
+            background: isCriticalRad
+              ? 'radial-gradient(circle at 50% 50%, transparent 56%, rgba(185, 28, 28, 0.22) 82%, rgba(217, 119, 6, 0.44) 100%)'
+              : 'radial-gradient(circle at 50% 50%, transparent 62%, rgba(180, 83, 9, 0.14) 85%, rgba(217, 119, 6, 0.3) 100%)',
+            boxShadow: isCriticalRad
+              ? 'inset 0 0 60px rgba(239, 68, 68, 0.3)'
+              : 'inset 0 0 45px rgba(245, 158, 11, 0.22)'
           }}
         />
       )}

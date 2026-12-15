@@ -33,6 +33,7 @@ export interface PlayerStats {
   astatCoins: number;
   searchesLeft: number;
   conditions: PlayerCondition[];
+  radiationLevel?: number;
   exploredCount: number;
   aggressorReason?: string;
 }

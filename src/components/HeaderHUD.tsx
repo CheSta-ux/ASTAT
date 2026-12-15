@@ -36,6 +36,7 @@ import type { InventoryItem, PlayerStats, WorldEnvironment } from '../types/game
 import { TOKEN_CONFIG } from '../constants/token';
 import { getAnomalyCycleInfo } from '../utils/anomalyEngine';
 import { computeActiveLoadout } from '../utils/equipmentSystem';
+import { getPlayerRadiationLevel } from '../utils/radiationEngine';
 import { soundEngine } from '../utils/soundEngine';
 
 interface HeaderHUDProps {
@@ -84,9 +85,11 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
     setIsMuted(next);
   };
 
+  const radPercent = Math.round(getPlayerRadiationLevel(player));
+  const isCriticalRadiation = radPercent >= 100 || player.conditions.includes('radiation');
   const isComfort = player.conditions.includes('comfort');
   const isBleeding = player.conditions.includes('bleeding');
-  const isRadiation = player.conditions.includes('radiation');
+  const isRadiation = radPercent >= 1 || isCriticalRadiation;
   const isZombified = player.conditions.includes('zombified');
   const hasAnyStatus = isComfort || isBleeding || isRadiation || isZombified;
 
@@ -196,9 +199,14 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
                       <button
                         type="button"
                         onClick={() => setActivePopup('hp')}
-                        className="bg-amber-950/90 text-amber-200 border border-amber-500/80 px-2 py-0.5 rounded-md flex items-center gap-1 text-[10px] font-bold animate-pulse cursor-pointer"
+                        className={`px-2 py-0.5 rounded-md flex items-center gap-1 text-[10px] font-bold cursor-pointer border ${
+                          isCriticalRadiation
+                            ? 'bg-red-950/95 text-red-200 border-red-500 animate-pulse'
+                            : 'bg-amber-950/90 text-amber-200 border-amber-500/80'
+                        }`}
                       >
-                        <Radiation className="w-3 h-3 text-amber-400" /> Радіація
+                        <Radiation className={`w-3 h-3 ${isCriticalRadiation ? 'text-red-400' : 'text-amber-400'}`} />
+                        <span>{isCriticalRadiation ? 'Радіація 100% (-HP)' : `Опромінення ${radPercent}%`}</span>
                       </button>
                     )}
                     {isZombified && (
@@ -362,10 +370,14 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
                 <button
                   type="button"
                   onClick={() => setActivePopup('hp')}
-                  className="bg-amber-950/90 text-amber-200 border border-amber-500/80 px-2 py-0.5 rounded flex items-center gap-1 font-bold animate-pulse shrink-0 cursor-pointer"
+                  className={`px-2 py-0.5 rounded flex items-center gap-1 font-bold shrink-0 cursor-pointer border ${
+                    isCriticalRadiation
+                      ? 'bg-red-950/95 text-red-200 border-red-500 animate-pulse'
+                      : 'bg-amber-950/90 text-amber-200 border-amber-500/80'
+                  }`}
                 >
-                  <Radiation className="w-3 h-3 text-amber-400 shrink-0" />
-                  <span>Радіація (-HP)</span>
+                  <Radiation className={`w-3 h-3 shrink-0 ${isCriticalRadiation ? 'text-red-400' : 'text-amber-400'}`} />
+                  <span>{isCriticalRadiation ? 'Радіація 100% (-HP)' : `Опромінення ${radPercent}%`}</span>
                 </button>
               )}
               {isComfort && (
@@ -424,13 +436,16 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
                     <span className="text-[#87a68f]">Активні ураження:</span>
                     <span className="font-bold text-right">
                       {isBleeding || isRadiation ? (
-                        <span className="text-red-400">
-                          {[isBleeding && 'Кровотеча', isRadiation && 'Радіація']
+                        <span className={isCriticalRadiation || isBleeding ? 'text-red-400' : 'text-amber-300'}>
+                          {[
+                            isBleeding && 'Кровотеча',
+                            isRadiation && (isCriticalRadiation ? 'Радіація 100% (-HP)' : `Опромінення ${radPercent}%`)
+                          ]
                             .filter(Boolean)
                             .join(', ')}
                         </span>
                       ) : (
-                        <span className="text-emerald-400">Немає</span>
+                        <span className="text-emerald-400">Немає (0%)</span>
                       )}
                     </span>
                   </div>
@@ -458,7 +473,7 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
                   <div className="flex items-center gap-2 text-amber-300">
                     <Crosshair className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>
-                      <b>Медикаменти:</b> бинти й турнікети спиняють кровотечу (-2 HP/15с), антирад — радіацію (-1 HP/15с поза базою).
+                      <b>Радіопротекція:</b> до 99% опромінення спадає поза хмарою. При 100% здоровʼя падає і доза знімається лише спецпрепаратами.
                     </span>
                   </div>
                 </div>

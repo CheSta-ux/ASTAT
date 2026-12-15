@@ -1,7 +1,29 @@
 import { useEffect, useRef } from 'react';
-import type { ExpeditionState, PlayerCondition, PlayerStats } from '../types/game';
+import type {
+  Coordinates,
+  ExpeditionState,
+  InventoryItem,
+  PlayerCondition,
+  PlayerStats
+} from '../types/game';
+import { calculateHaversineDistanceMeters } from '../utils/coordinates';
+import { evaluateMacroAnomaly } from '../utils/anomalyEngine';
+import { degradeEquippedSlots } from '../utils/equipmentSystem';
+import {
+  RAD_TICK_MS,
+  computeImmediateEntryPulse,
+  evaluateRadiationTick,
+  getPlayerRadiationLevel,
+  saveRadiationLevel,
+  syncRadiationCondition
+} from '../utils/radiationEngine';
 
 interface UseGameLoopProps {
+  userId?: string | null;
+  coords: Coordinates;
+  campCoords: Coordinates | null;
+  inventory: InventoryItem[];
+  setInventory: React.Dispatch<React.SetStateAction<InventoryItem[]>>;
   expedition: ExpeditionState | null;
   setExpedition: React.Dispatch<React.SetStateAction<ExpeditionState | null>>;
   onExpeditionComplete: (expedition: ExpeditionState) => void;
@@ -11,9 +33,15 @@ interface UseGameLoopProps {
 }
 
 export function useGameLoop({
+  userId,
+  coords,
+  campCoords,
+  inventory,
+  setInventory,
   expedition,
   setExpedition,
   onExpeditionComplete,
+  player,
   setPlayer,
   onNotify
 }: UseGameLoopProps) {
@@ -23,7 +51,31 @@ export function useGameLoop({
   const notifyRef = useRef(onNotify);
   notifyRef.current = onNotify;
 
+  const playerRef = useRef(player);
+  playerRef.current = player;
+
+  const coordsRef = useRef(coords);
+  coordsRef.current = coords;
+
+  const campCoordsRef = useRef(campCoords);
+  campCoordsRef.current = campCoords;
+
+  const inventoryRef = useRef(inventory);
+  inventoryRef.current = inventory;
+
+  const expeditionRef = useRef(expedition);
+  expeditionRef.current = expedition;
+
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+
   const isCompletedRef = useRef(false);
+  const radHpTickCountRef = useRef(0);
+  const wearAccumulatorRef = useRef(0);
+  const stationaryWatchRef = useRef<{ coordsKey: string; clusterId: string | null }>({
+    coordsKey: '',
+    clusterId: null
+  });
 
   // 1. Таймер експедиції на основі реального системного часу (endsAt)
   useEffect(() => {
@@ -76,7 +128,191 @@ export function useGameLoop({
     };
   }, [Boolean(expedition), setExpedition]);
 
-  // 2. Періодичний вплив кровотечі, радіації та голоду (раз на 15 секунд)
+  // 2. Жива дозиметрія (кожні 3 с): ріст % під хмарою, захист, спадання поза зоною та втрата HP при 100%
+  useEffect(() => {
+    const dtSec = RAD_TICK_MS / 1000;
+
+    const radTimer = setInterval(() => {
+      const curPlayer = playerRef.current;
+      if (curPlayer.hp <= 0 || curPlayer.conditions.includes('unconscious')) {
+        return;
+      }
+
+      const now = Date.now();
+      const curExp = expeditionRef.current;
+      const baseCoords = coordsRef.current;
+      const curCamp = campCoordsRef.current;
+      const curInv = inventoryRef.current;
+
+      // Визначаємо реальну GPS-точку оператора (під час маршу — інтерпольовану вздовж лінії руху)
+      let liveLat = baseCoords.lat;
+      let liveLng = baseCoords.lng;
+
+      if (curExp) {
+        const target = curExp.targetCoords || {
+          lat: curExp.targetY / 1000,
+          lng: curExp.targetX / 1000
+        };
+        const totalMs = Math.max(1000, (curExp.totalDuration || 1) * 1000);
+        const endsAt = curExp.endsAt || now + curExp.remaining * 1000;
+        const remMs = Math.max(0, endsAt - now);
+        const ratio = Math.min(1, Math.max(0, 1 - remMs / totalMs));
+        liveLat = baseCoords.lat + (target.lat - baseCoords.lat) * ratio;
+        liveLng = baseCoords.lng + (target.lng - baseCoords.lng) * ratio;
+      }
+
+      const isAtCamp = Boolean(
+        curCamp && calculateHaversineDistanceMeters(liveLat, liveLng, curCamp.lat, curCamp.lng) < 50
+      );
+
+      // Перевірка раптової появи нової аномальної хмари прямо над нерухомим гравцем (при зсуві 7-годинного циклу)
+      let spawnEntryPulse = 0;
+      if (!curExp && !isAtCamp) {
+        const coordsKey = `${baseCoords.lat.toFixed(5)}_${baseCoords.lng.toFixed(5)}`;
+        const liveCloud = evaluateMacroAnomaly(liveLat, liveLng, now);
+        const prevWatch = stationaryWatchRef.current;
+
+        if (
+          prevWatch.coordsKey === coordsKey &&
+          prevWatch.clusterId === null &&
+          liveCloud !== null
+        ) {
+          spawnEntryPulse = computeImmediateEntryPulse({
+            lat: liveLat,
+            lng: liveLng,
+            campCoords: curCamp,
+            inventory: curInv,
+            nowMs: now
+          });
+          notifyRef.current?.(
+            '☁️ Аномальна хмара накрила вашу локацію! Почалося накопичення радіації.',
+            'warn'
+          );
+        }
+
+        stationaryWatchRef.current = {
+          coordsKey,
+          clusterId: liveCloud ? liveCloud.clusterId : null
+        };
+      } else {
+        stationaryWatchRef.current = {
+          coordsKey: '',
+          clusterId: null
+        };
+      }
+
+      const prevRad = getPlayerRadiationLevel(curPlayer);
+      const baseRadForStep = Math.min(100, prevRad + spawnEntryPulse);
+
+      const step = evaluateRadiationTick({
+        lat: liveLat,
+        lng: liveLng,
+        campCoords: curCamp,
+        inventory: curInv,
+        currentRadiation: baseRadForStep,
+        dtSeconds: dtSec,
+        nowMs: now
+      });
+
+      const nextRad = step.nextRadiation;
+
+      // Плавна амортизація активних фільтрів/захисту під час перебування в хмарі
+      if (step.wearPoints > 0) {
+        wearAccumulatorRef.current += step.wearPoints;
+        if (wearAccumulatorRef.current >= 1) {
+          const pts = Math.floor(wearAccumulatorRef.current);
+          wearAccumulatorRef.current -= pts;
+          const wearReport = degradeEquippedSlots(curInv, { head: pts, body: pts });
+          if (wearReport.wornItems.length > 0) {
+            setInventory(wearReport.nextInventory);
+          }
+          if (wearReport.brokenNames.length > 0) {
+            notifyRef.current?.(
+              `⚠️ Захист вичерпано до 0%: ${wearReport.brokenNames.join(', ')}! Швидкість опромінення зросла.`,
+              'warn'
+            );
+          }
+        }
+      }
+
+      // При 100% опроміненні здоров'я поступово падає (-1 HP кожні 6 секунд)
+      let radHpLoss = 0;
+      if (nextRad >= 100) {
+        radHpTickCountRef.current += 1;
+        if (radHpTickCountRef.current % 2 === 0) {
+          radHpLoss = 1;
+        }
+      } else {
+        radHpTickCountRef.current = 0;
+      }
+
+      // Сповіщення про критичні пороги дози
+      if (prevRad < 50 && nextRad >= 50 && nextRad < 100) {
+        notifyRef.current?.(
+          '☣️ Опромінення досягло 50%! Вийдіть за межі хмари для очищення або вжийте радіопротектор.',
+          'warn'
+        );
+      } else if (prevRad < 80 && nextRad >= 80 && nextRad < 100) {
+        notifyRef.current?.(
+          '⚠️ Критична доза (80%)! При 100% почнеться незворотна втрата здоровʼя!',
+          'danger'
+        );
+      } else if (prevRad < 100 && nextRad >= 100) {
+        notifyRef.current?.(
+          '☢️ ОПРОМІНЕННЯ 100%! Здоровʼя падає, самоочищення заблоковано — прийміть спеціальний антирад-препарат!',
+          'danger'
+        );
+      } else if (prevRad >= 5 && nextRad === 0) {
+        notifyRef.current?.('✨ Організм повністю очистився від фонового опромінення (0%).', 'success');
+      }
+
+      const nextHp = Math.max(0, curPlayer.hp - radHpLoss);
+      let nextConditions = syncRadiationCondition(curPlayer.conditions, nextRad);
+
+      if (radHpLoss > 0) {
+        if (nextHp <= 0 && !nextConditions.includes('unconscious')) {
+          nextConditions = [...nextConditions, 'unconscious'];
+          notifyRef.current?.(
+            '💀 Ви знепритомніли від гострого променевого синдрому (100%)! Вжийте антирад та медикаменти.',
+            'danger'
+          );
+        } else if (nextHp > 0 && nextHp <= 25 && curPlayer.hp > 25) {
+          notifyRef.current?.(
+            '☢️ Критичне виснаження від 100% опромінення! Терміново прийміть антирад-препарат!',
+            'danger'
+          );
+        }
+      }
+
+      const conditionsChanged =
+        nextConditions.length !== curPlayer.conditions.length ||
+        nextConditions.some((c, idx) => c !== curPlayer.conditions[idx]);
+
+      if (nextRad === prevRad && nextHp === curPlayer.hp && !conditionsChanged) {
+        return;
+      }
+
+      saveRadiationLevel(userIdRef.current, nextRad);
+
+      setPlayer((prev) => {
+        const updatedHp = Math.max(0, prev.hp - radHpLoss);
+        let updatedConds = syncRadiationCondition(prev.conditions, nextRad);
+        if (updatedHp <= 0 && !updatedConds.includes('unconscious')) {
+          updatedConds = [...updatedConds, 'unconscious'];
+        }
+        return {
+          ...prev,
+          hp: updatedHp,
+          radiationLevel: nextRad,
+          conditions: updatedConds
+        };
+      });
+    }, RAD_TICK_MS);
+
+    return () => clearInterval(radTimer);
+  }, [setPlayer, setInventory]);
+
+  // 3. Періодичний вплив кровотечі та голоду (раз на 15 секунд)
   useEffect(() => {
     const statusTimer = setInterval(() => {
       setPlayer((prev) => {
@@ -86,16 +322,14 @@ export function useGameLoop({
 
         const isAtComfort = prev.conditions.includes('comfort');
         const isBleeding = prev.conditions.includes('bleeding');
-        const isIrradiated = prev.conditions.includes('radiation') && !isAtComfort;
         const isStarving = prev.hunger <= 0 && !isAtComfort;
 
-        if (!isBleeding && !isIrradiated && !isStarving) {
+        if (!isBleeding && !isStarving) {
           return prev;
         }
 
         let hpLoss = 0;
         if (isBleeding) hpLoss += 2;
-        if (isIrradiated) hpLoss += 1;
         if (isStarving) hpLoss += 2;
 
         const nextHp = Math.max(0, prev.hp - hpLoss);
@@ -105,17 +339,13 @@ export function useGameLoop({
           nextConditions = [...nextConditions, 'unconscious'];
           setTimeout(() => {
             notifyRef.current?.(
-              '💀 Ви знепритомніли від поранень, радіації або виснаження! Вжийте медикаменти або гукайте SOS.',
+              '💀 Ви знепритомніли від крововтрати або голоду! Вжийте медикаменти або гукайте SOS.',
               'danger'
             );
           }, 0);
         } else if (isBleeding && nextHp > 0 && nextHp <= 25 && prev.hp > 25) {
           setTimeout(() => {
             notifyRef.current?.('🩸 Критична крововтрата! Терміново накладіть бинт або турнікет.', 'danger');
-          }, 0);
-        } else if (!isBleeding && isIrradiated && nextHp > 0 && nextHp <= 25 && prev.hp > 25) {
-          setTimeout(() => {
-            notifyRef.current?.('☣️ Променевий синдром виснажує організм! Вжийте антирад або поверніться в табір.', 'warn');
           }, 0);
         }
 

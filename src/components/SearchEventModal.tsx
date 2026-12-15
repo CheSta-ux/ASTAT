@@ -47,6 +47,8 @@ export interface ActiveSearchEventState {
     damageTaken?: number;
     gotBleeding?: boolean;
     gotRadiation?: boolean;
+    radDoseGained?: number;
+    totalRadiationAfter?: number;
     blockedRadiation?: boolean;
     healedHp?: number;
     gearWear?: Array<{ name: string; slotLabel: string; from: number; to: number }>;
@@ -683,13 +685,15 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
                   </div>
                 )}
 
-                {resolved.gotRadiation && (
-                  <div className="text-amber-300 font-bold">
-                    ☣️ Зафіксовано променеве опромінення!
+                {(resolved.radDoseGained && resolved.radDoseGained > 0) || resolved.gotRadiation ? (
+                  <div className={`font-bold ${resolved.gotRadiation ? 'text-red-300 animate-pulse' : 'text-amber-300'}`}>
+                    {resolved.gotRadiation
+                      ? `☢️ ДОСЯГНУТО 100% ОПРОМІНЕННЯ (+${resolved.radDoseGained || 0}%)! Потрібен спецпрепарат!`
+                      : `☣️ Отримано дозу радіації: +${resolved.radDoseGained}% (Рівень: ${resolved.totalRadiationAfter ?? resolved.radDoseGained}%)`}
                   </div>
-                )}
+                ) : null}
 
-                {resolved.blockedRadiation && !resolved.gotRadiation && (
+                {resolved.blockedRadiation && !resolved.gotRadiation && !resolved.radDoseGained && (
                   <div className="text-emerald-300 font-semibold flex items-center gap-1.5 text-[11px]">
                     <Shield className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     <span>Активний захист спорядження нейтралізував викид радіації!</span>

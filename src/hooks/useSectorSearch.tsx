@@ -28,6 +28,12 @@ import {
   computeActiveLoadout,
   degradeEquippedSlots
 } from '../utils/equipmentSystem';
+import {
+  clampRadiation,
+  getPlayerRadiationLevel,
+  saveRadiationLevel,
+  syncRadiationCondition
+} from '../utils/radiationEngine';
 import type { ForeignStashLootResult } from './useStashesAndCamps';
 import type { NotifyFn } from './useNotifications';
 
@@ -283,11 +289,20 @@ export function useSectorSearch({
         }
 
         let gotRadiation = false;
+        let trapRadGained = 0;
+        let totalRadAfterTrap = Math.round(getPlayerRadiationLevel(nextPlayer));
         if (isAnomalySector) {
-          const trapRadChance = (isCore ? 0.65 : 0.4) * (1 - effectiveResist);
-          if (Math.random() < trapRadChance && !nextPlayer.conditions.includes('radiation')) {
-            nextPlayer.conditions = [...nextPlayer.conditions, 'radiation'];
-            gotRadiation = true;
+          const rawTrapDose = isCore ? 24 : 14;
+          const mitigatedTrapDose = Number((rawTrapDose * (1 - effectiveResist)).toFixed(1));
+          if (mitigatedTrapDose >= 0.8) {
+            const prevRad = getPlayerRadiationLevel(nextPlayer);
+            const nextRad = clampRadiation(prevRad + mitigatedTrapDose);
+            nextPlayer.radiationLevel = nextRad;
+            nextPlayer.conditions = syncRadiationCondition(nextPlayer.conditions, nextRad);
+            saveRadiationLevel(userId, nextRad);
+            trapRadGained = Math.max(1, Math.round(mitigatedTrapDose));
+            totalRadAfterTrap = Math.round(nextRad);
+            gotRadiation = prevRad < 100 && nextRad >= 100;
           }
         }
 
@@ -310,6 +325,8 @@ export function useSectorSearch({
             damageTaken: dmg,
             gotBleeding: !hadBleeding,
             gotRadiation,
+            radDoseGained: trapRadGained > 0 ? trapRadGained : undefined,
+            totalRadiationAfter: trapRadGained > 0 ? totalRadAfterTrap : undefined,
             gearWear: wearReport.wornItems,
             brokenGearNames: wearReport.brokenNames
           }
@@ -397,20 +414,29 @@ export function useSectorSearch({
           healedHp = nextPlayer.hp - before;
         }
 
-        const baseRadChance =
-          choice.radChance ?? (isAnomalySector ? (isCore ? 0.6 : 0.32) : 0);
-        const mitigatedRadChance = baseRadChance * (1 - effectiveResist);
-        const radRoll = Math.random();
+        const hasRadHazard = isAnomalySector || Boolean(choice.radChance && choice.radChance > 0);
         let gotRadiation = false;
         let blockedRadiation = false;
+        let radDoseGained = 0;
+        let totalRadiationAfter = Math.round(getPlayerRadiationLevel(nextPlayer));
 
-        if (baseRadChance > 0) {
-          if (radRoll < mitigatedRadChance) {
-            if (!nextPlayer.conditions.includes('radiation')) {
-              nextPlayer.conditions = [...nextPlayer.conditions, 'radiation'];
-              gotRadiation = true;
-            }
-          } else if (radRoll < baseRadChance && effectiveResist > 0) {
+        if (hasRadHazard) {
+          const baseDose = isAnomalySector ? (isCore ? 16 : 9) : 10;
+          const riskMult =
+            choice.riskLevel === 'high' ? 1.35 : choice.riskLevel === 'class' ? 0.6 : 1.0;
+          const rawDose = baseDose * riskMult;
+          const mitigatedDose = Number((rawDose * (1 - effectiveResist)).toFixed(1));
+
+          if (mitigatedDose >= 0.8) {
+            const prevRad = getPlayerRadiationLevel(nextPlayer);
+            const nextRad = clampRadiation(prevRad + mitigatedDose);
+            nextPlayer.radiationLevel = nextRad;
+            nextPlayer.conditions = syncRadiationCondition(nextPlayer.conditions, nextRad);
+            saveRadiationLevel(userId, nextRad);
+            radDoseGained = Math.max(1, Math.round(mitigatedDose));
+            totalRadiationAfter = Math.round(nextRad);
+            gotRadiation = prevRad < 100 && nextRad >= 100;
+          } else if (effectiveResist > 0) {
             blockedRadiation = true;
           }
         }
@@ -435,6 +461,8 @@ export function useSectorSearch({
             chipsFound: chipsFound > 0 ? chipsFound : undefined,
             healedHp: healedHp > 0 ? healedHp : undefined,
             gotRadiation,
+            radDoseGained: radDoseGained > 0 ? radDoseGained : undefined,
+            totalRadiationAfter: radDoseGained > 0 ? totalRadiationAfter : undefined,
             blockedRadiation,
             gearWear: wearReport.wornItems,
             brokenGearNames: wearReport.brokenNames,
@@ -517,6 +545,7 @@ export function useSectorSearch({
       onSearchCompleted?.();
     },
     [
+      userId,
       player,
       inventory,
       coords,

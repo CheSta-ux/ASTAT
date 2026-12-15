@@ -1,7 +1,15 @@
-import { useEffect, useCallback } from 'react';
-import type { Coordinates, ExpeditionState, InventoryItem, PlayerStats } from '../types/game';
+import { useEffect, useCallback, useRef } from 'react';
+import type { Coordinates, ExpeditionState, InventoryItem, PlayerCondition, PlayerStats } from '../types/game';
 import { calculateHaversineDistanceMeters, offsetGeoBySectors } from '../utils/coordinates';
 import { createSectorData } from '../utils/sectorGenerator';
+import {
+  clampRadiation,
+  computeImmediateEntryPulse,
+  getPlayerRadiationLevel,
+  loadSavedRadiationLevel,
+  saveRadiationLevel,
+  syncRadiationCondition
+} from '../utils/radiationEngine';
 import { supabase } from '../lib/supabase';
 import type { NotifyFn } from './useNotifications';
 
@@ -80,6 +88,8 @@ export function usePlayerPersistence({
   setHasCompletedOnboarding,
   notify
 }: UsePlayerPersistenceProps) {
+  const lastLocalSyncAtRef = useRef<number>(0);
+
   const syncGameState = useCallback(
     async (
       overridePlayer?: PlayerStats,
@@ -96,6 +106,11 @@ export function usePlayerPersistence({
       const curCamp = overrideCamp !== undefined ? overrideCamp : campCoords;
       const curExplored = overrideExplored || exploredSectors;
 
+      const curRad = getPlayerRadiationLevel(curPlayer);
+      const syncedConditions = syncRadiationCondition(curPlayer.conditions, curRad);
+      saveRadiationLevel(userId, curRad);
+      lastLocalSyncAtRef.current = Date.now();
+
       const payload: any = {
         id: userId,
         email: userEmail || undefined,
@@ -109,7 +124,7 @@ export function usePlayerPersistence({
         lng: curCoords.lng,
         camp_lat: curCamp ? curCamp.lat : null,
         camp_lng: curCamp ? curCamp.lng : null,
-        conditions: curPlayer.conditions,
+        conditions: syncedConditions,
         inventory: curInv,
         explored_sectors: curExplored,
         updated_at: new Date().toISOString()
@@ -149,9 +164,10 @@ export function usePlayerPersistence({
         if (!error && data) {
           const loadedSpec = data.specialization || 'scout';
           const computedMaxHp = loadedSpec === 'soldier' ? 120 : 100;
+          const loadedInventory: InventoryItem[] = Array.isArray(data.inventory) ? data.inventory : [];
 
-          if (data.inventory && Array.isArray(data.inventory)) {
-            setInventory(data.inventory);
+          if (loadedInventory.length > 0 || Array.isArray(data.inventory)) {
+            setInventory(loadedInventory);
           }
 
           const baseCoords: Coordinates =
@@ -170,7 +186,12 @@ export function usePlayerPersistence({
           let finalCoords = baseCoords;
           let finalHp = Math.min(computedMaxHp, data.hp ?? computedMaxHp);
           let finalHunger = data.hunger ?? 100;
-          let finalConditions = data.conditions || (baseCamp ? ['comfort'] : []);
+          let finalConditions: PlayerCondition[] = Array.isArray(data.conditions)
+            ? data.conditions
+            : baseCamp
+            ? ['comfort']
+            : [];
+          let finalRadiation = loadSavedRadiationLevel(userId, finalConditions);
 
           const savedExp = loadActiveExpedition();
           if (savedExp && savedExp.endsAt) {
@@ -203,15 +224,26 @@ export function usePlayerPersistence({
                 finalHp = Math.max(5, finalHp - (savedExp.hungerCost - (data.hunger ?? 100)) * 2);
               }
               if (distFromCamp >= 50) {
-                finalConditions = finalConditions.filter((c: string) => c !== 'comfort');
+                finalConditions = finalConditions.filter((c) => c !== 'comfort');
               }
-              if (destSector.radHazard > 0.3 && Math.random() < destSector.radHazard && !finalConditions.includes('radiation')) {
-                finalConditions = [...finalConditions, 'radiation'];
+
+              if (!isAtCamp && destSector.radHazard > 0.25) {
+                const afkPulse = computeImmediateEntryPulse({
+                  lat: finalCoords.lat,
+                  lng: finalCoords.lng,
+                  campCoords: baseCamp,
+                  inventory: loadedInventory
+                });
+                finalRadiation = clampRadiation(finalRadiation + afkPulse * 2.5);
               }
+
+              finalConditions = syncRadiationCondition(finalConditions, finalRadiation);
+              saveRadiationLevel(userId, finalRadiation);
 
               setExpedition(null);
               notify(`🏁 Марш завершено під час вашої відсутності! Прибуття: ${destSector.name}`, 'success');
 
+              lastLocalSyncAtRef.current = Date.now();
               supabase
                 .from('players')
                 .update({
@@ -228,6 +260,8 @@ export function usePlayerPersistence({
             }
           }
 
+          finalConditions = syncRadiationCondition(finalConditions, finalRadiation);
+
           setCoords(finalCoords);
           setExploredSectors(baseExplored);
           setPlayer((prev) => ({
@@ -243,6 +277,7 @@ export function usePlayerPersistence({
             astatCoins: data.microchips ?? 0,
             searchesLeft: 4,
             conditions: finalConditions,
+            radiationLevel: finalRadiation,
             exploredCount: baseExplored.length
           }));
 
@@ -262,7 +297,7 @@ export function usePlayerPersistence({
     return () => clearInterval(interval);
   }, [hasCompletedOnboarding, userId, syncGameState]);
 
-  // Жива синхронізація гравця з Supabase (Realtime)
+  // Жива синхронізація гравця з Supabase (із захистом від перезапису локальних 3-секундних тіків власним ехо)
   useEffect(() => {
     if (!userId) return;
 
@@ -277,18 +312,34 @@ export function usePlayerPersistence({
           filter: `id=eq.${userId}`
         },
         (payload) => {
+          if (Date.now() - lastLocalSyncAtRef.current < 3500) {
+            return;
+          }
+
           const data = payload.new;
           if (!data) return;
 
-          setPlayer((prev) => ({
-            ...prev,
-            hp: data.hp ?? prev.hp,
-            hunger: data.hunger ?? prev.hunger,
-            astatCoins: data.microchips ?? prev.astatCoins,
-            conditions: data.conditions || prev.conditions,
-            specialization: data.specialization || prev.specialization,
-            callsign: data.callsign || prev.callsign
-          }));
+          setPlayer((prev) => {
+            const incomingConds: PlayerCondition[] = Array.isArray(data.conditions)
+              ? data.conditions
+              : prev.conditions;
+            const nextRad = incomingConds.includes('radiation')
+              ? 100
+              : getPlayerRadiationLevel(prev) >= 100
+              ? 0
+              : getPlayerRadiationLevel(prev);
+
+            return {
+              ...prev,
+              hp: data.hp ?? prev.hp,
+              hunger: data.hunger ?? prev.hunger,
+              astatCoins: data.microchips ?? prev.astatCoins,
+              conditions: syncRadiationCondition(incomingConds, nextRad),
+              radiationLevel: nextRad,
+              specialization: data.specialization || prev.specialization,
+              callsign: data.callsign || prev.callsign
+            };
+          });
 
           if (data.inventory && Array.isArray(data.inventory)) {
             setInventory(data.inventory);

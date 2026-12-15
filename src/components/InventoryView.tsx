@@ -33,6 +33,7 @@ import {
   getUsableItemCount,
   isEquipmentItem
 } from '../utils/equipmentSystem';
+import { getAntiradDrugEffect } from '../utils/radiationEngine';
 import { ItemIcon } from './ItemIcon';
 
 interface InventoryViewProps {
@@ -424,7 +425,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         )}
                         {item.type === 'medical_rad' && (
                           <span className="text-emerald-400 flex items-center gap-1">
-                            <ShieldAlert className="w-3.5 h-3.5" /> Знімає радіацію
+                            <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                            <span>{getAntiradDrugEffect(item, specialization).shortLabel}</span>
                           </span>
                         )}
                         {isQuestDoc && (

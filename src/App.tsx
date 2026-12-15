@@ -81,6 +81,7 @@ export default function App() {
     astatCoins: 0,
     searchesLeft: 4,
     conditions: [],
+    radiationLevel: 0,
     exploredCount: 0
   });
 
@@ -202,6 +203,7 @@ export default function App() {
     handleCraftItem,
     handleRepairItem
   } = usePlayerActions({
+    userId,
     player,
     setPlayer,
     inventory,
@@ -501,6 +503,7 @@ export default function App() {
                 hp: startHp,
                 maxHp: startMaxHp,
                 hunger: isWater ? 25 : player.hunger,
+                radiationLevel: 0,
                 conditions: data.isZombified ? ['zombified'] : []
               };
 
@@ -576,7 +579,7 @@ export default function App() {
       )}
 
       <footer className="border-t border-[#1d2720] bg-[#0c120e] px-4 py-2 text-[10px] text-[#556b5b] hidden md:flex flex-wrap items-center justify-between gap-2">
-        <div>ASTAT HYBRID RPG ENGINE v0.1.1 • UA-АНТИМАТЕРІЯ • УКРАЇНСЬКА ЛОКАЛІЗАЦІЯ</div>
+        <div>ASTAT HYBRID RPG ENGINE v0.1.2 • UA-АНТИМАТЕРІЯ • УКРАЇНСЬКА ЛОКАЛІЗАЦІЯ</div>
         <div className="flex items-center gap-3">
           <span>GPS: {coords.lat.toFixed(5)}° N, {coords.lng.toFixed(5)}° E</span>
           <span>Статус зв'язку: АКТИВНИЙ</span>

@@ -225,7 +225,11 @@ const BUILTIN_EQUIPMENT_POOL: LootDefinition[] = [
   { id: 'tactical_knife', name: 'Тактичний ніж', type: 'material', count: 1, value: 20, desc: 'Слот [Інструмент]: дозволяє безпечніше зрізати розтяжки (-15% шансу пастки).', dropWeight: 13, category: 'gear' },
   { id: 'entrenching_shovel', name: 'Саперна лопатка МПЛ-50', type: 'material', count: 1, value: 24, desc: 'Слот [Інструмент]: знижує ризик пасток під час розкопок схронів (-20%).', dropWeight: 10, category: 'gear' },
   { id: 'multitool', name: 'Армійський мультитул', type: 'material', count: 1, value: 35, desc: 'Слот [Інструмент]: знижує ризик пасток на 28% і дає +10% до виходу робочих схем.', dropWeight: 6, category: 'gear' },
-  { id: 'sewing_kit', name: 'Польовий швейний набір', type: 'material', count: 1, value: 15, desc: 'Ремонтний комплект для латання костюмів ХМЗ, протигазів та гермомішків у рейді.', dropWeight: 18, category: 'material' }
+  { id: 'sewing_kit', name: 'Польовий швейний набір', type: 'material', count: 1, value: 15, desc: 'Ремонтний комплект для латання костюмів ХМЗ, протигазів та гермомішків у рейді.', dropWeight: 18, category: 'material' },
+  { id: 'rad_pills', name: 'Таблетки калію йодиду', type: 'medical_rad', count: 1, value: 45, desc: 'Польовий радіопротектор: знімає -45% опромінення (розблоковує критичні 100%).', dropWeight: 16, category: 'medical_rad' },
+  { id: 'antirad_pills_bottle', name: 'Радіопротектор «Б-190»', type: 'medical_rad', count: 1, value: 75, desc: 'Військовий курс дезактивації: знімає -75% накопиченої радіації.', dropWeight: 9, category: 'medical_rad' },
+  { id: 'antirad', name: 'Ампула "Астат-Блок"', type: 'medical_rad', count: 1, value: 100, desc: 'Спецпрепарат екстреної дії: повністю нейтралізує 100% гострий променевий синдром.', dropWeight: 7, category: 'medical_rad' },
+  { id: 'stabilizer_capsule', name: 'Стабілізаційна капсула ізотопу', type: 'medical_rad', count: 1, value: 100, desc: 'Експериментальний антидот: знімає -100% радіації та відновлює +25 HP.', dropWeight: 4, category: 'medical_rad' }
 ];
 
 let dynamicLootPool: LootDefinition[] = [];
@@ -299,7 +303,7 @@ const getBiomeMultiplier = (itemId: string, category: string | undefined, biome:
     b.includes('ядро')
   ) {
     if ([...CORE_ARTIFACTS, 'radioactive_dust'].includes(itemId)) return 6.5;
-    if (['antirad', 'rad_pills', 'lead_plate', 'lead_container', 'dosimeter'].includes(itemId)) return 2.2;
+    if (['antirad', 'rad_pills', 'antirad_pills_bottle', 'stabilizer_capsule', 'lead_plate', 'lead_container', 'dosimeter'].includes(itemId)) return 2.4;
     if (['gas_mask', 'tactical_respirator', 'hazmat_suit', 'microchip'].includes(itemId)) return 1.6;
     if (['scrap', 'broken_glass', 'broken_tube'].includes(itemId)) return 1.2;
     if (category === 'nature') return 0.0;
@@ -342,7 +346,7 @@ const getBiomeMultiplier = (itemId: string, category: string | undefined, biome:
     if (['microchip', 'copper_wire', 'batteries', 'fuse', 'lead_plate'].includes(itemId)) return 3.5;
     if (['gas_mask', 'tactical_respirator', 'dosimeter', 'lead_container', 'multitool', 'lead_vest', 'hazmat_suit'].includes(itemId)) return 2.6;
     if (['scrap', 'duct_tape', 'antiseptic', 'radio_station', 'encrypted_drive', 'ballistic_glasses', 'sewing_kit'].includes(itemId)) return 2.2;
-    if (['ration', 'tourniquet', 'antirad'].includes(itemId)) return 1.4;
+    if (['ration', 'tourniquet', 'antirad', 'rad_pills', 'antirad_pills_bottle', 'stabilizer_capsule'].includes(itemId)) return 1.6;
     return 1.0;
   }
 
@@ -363,7 +367,7 @@ const getBiomeMultiplier = (itemId: string, category: string | undefined, biome:
     if (['microchip', 'copper_wire', 'batteries', 'fuse', 'duct_tape', 'lead_plate', 'antiseptic', 'sewing_kit'].includes(itemId)) return 2.5;
     if (['scrap', 'broken_glass', 'rusty_nail', 'empty_cans', 'old_newspaper', 'rag', 'child_toy', 'broken_watch', 'crushed_cigarettes', 'broken_tube'].includes(itemId)) return 2.0;
     if (['tactical_respirator', 'gas_mask', 'tactical_flashlight', 'tactical_knife', 'entrenching_shovel', 'thermal_blanket', 'dosimeter'].includes(itemId)) return 1.7;
-    if (['ration', 'canned_meat', 'energy_bar', 'bandage', 'tourniquet', 'rad_pills', 'antirad'].includes(itemId)) return 1.5;
+    if (['ration', 'canned_meat', 'energy_bar', 'bandage', 'tourniquet', 'rad_pills', 'antirad', 'antirad_pills_bottle'].includes(itemId)) return 1.6;
     if (['radio_station', 'encrypted_drive'].includes(itemId)) return 1.2;
     return 1.0;
   }
