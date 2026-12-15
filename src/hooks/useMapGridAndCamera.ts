@@ -484,13 +484,7 @@ export function useMapGridAndCamera({
 
       const isLiveRadar = distFromPlayer <= liveRadarRadius;
       const isEverExplored = exploredSet.has(sec.key) || isCurrentPlayerPos || isCampSector;
-      const isPelengAnomaly =
-        sectorData.biomeType === 'anomaly' &&
-        pelengBonusMeters > 0 &&
-        distFromPlayer <= liveRadarRadius + pelengBonusMeters;
-
-      const isFog = !isLiveRadar && !isEverExplored && !isPelengAnomaly;
-      const isPelengOnly = isPelengAnomaly && !isLiveRadar && !isEverExplored;
+      const isFog = !isLiveRadar && !isEverExplored;
 
       const searchState = isFog
         ? { searchesLeft: 4, cooldownRemainingMs: 0, isDepleted: false }
@@ -509,11 +503,10 @@ export function useMapGridAndCamera({
         worldY: secWorld.y,
         data: sectorData,
         isBlockedWater,
-        isScanning: !rawClass && !attemptedTerrainKeysRef.current.has(sec.key) && sectorData.biomeType !== 'anomaly',
+        isScanning: !rawClass && !attemptedTerrainKeysRef.current.has(sec.key),
         searchState,
         isLiveRadar,
         isEverExplored,
-        isPelengOnly,
         isFog,
         isExpeditionDestination,
         isCurrent: isCurrentPlayerPos,
@@ -761,11 +754,7 @@ export function useMapGridAndCamera({
     const targetSectorData = createSectorData(sLat, sLng, false, false, isCamp, rawClass?.biome, {
       nowMs: currentTime
     });
-    const isPelengTarget =
-      targetSectorData.biomeType === 'anomaly' &&
-      pelengBonusMeters > 0 &&
-      dist <= liveRadarRadius + pelengBonusMeters;
-    const isFog = !exploredSet.has(sKey) && dist > liveRadarRadius && !isCamp && !isPelengTarget;
+    const isFog = !exploredSet.has(sKey) && dist > liveRadarRadius && !isCamp;
 
     return {
       lat: sLat,

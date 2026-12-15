@@ -2,19 +2,46 @@ import type { AnomalyProfile, AnomalyZoneTier } from '../types/game';
 import { SECTOR_METERS } from './coordinates';
 
 const EARTH_RADIUS_METERS = 6371000;
-const D_LAT_STEP = (SECTOR_METERS / EARTH_RADIUS_METERS) * (180 / Math.PI);
+export const D_LAT_STEP = (SECTOR_METERS / EARTH_RADIUS_METERS) * (180 / Math.PI);
 
 export const ANOMALY_CYCLE_HOURS = 7;
 export const ANOMALY_CYCLE_MS = ANOMALY_CYCLE_HOURS * 3600 * 1000;
 export const ANOMALY_SURGE_WARN_MS = 20 * 60 * 1000;
 
-const MACRO_SIZE = 16;
+export const MACRO_SIZE = 16;
 const LAT_BAND_CELLS = 256;
 
 const hash2D = (ix: number, iy: number, salt = 0): number => {
   let h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(salt, 1442695041)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+
+// Плавний 2D value-noise для органічної хмарної форми та внутрішніх клубів туману
+const valueNoise2D = (x: number, y: number, seed: number): number => {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+
+  const n00 = hash2D(ix, iy, seed);
+  const n10 = hash2D(ix + 1, iy, seed);
+  const n01 = hash2D(ix, iy + 1, seed);
+  const n11 = hash2D(ix + 1, iy + 1, seed);
+
+  const nx0 = n00 + (n10 - n00) * ux;
+  const nx1 = n01 + (n11 - n01) * ux;
+  return nx0 + (nx1 - nx0) * uy;
+};
+
+export const fbmCloud2D = (x: number, y: number, seed: number): number => {
+  return (
+    0.55 * valueNoise2D(x, y, seed) +
+    0.3 * valueNoise2D(x * 2.13 + 3.7, y * 2.13 - 1.9, seed + 37) +
+    0.15 * valueNoise2D(x * 4.27 - 2.1, y * 4.27 + 5.3, seed + 73)
+  );
 };
 
 export const geoToStableAnomalyGrid = (lat: number, lng: number): { gx: number; gy: number } => {
@@ -25,6 +52,16 @@ export const geoToStableAnomalyGrid = (lat: number, lng: number): { gx: number; 
   const dLngStep = D_LAT_STEP / cosLat;
   const gx = Math.round(lng / dLngStep);
   return { gx, gy };
+};
+
+export const anomalyGridToGeo = (gx: number, gy: number): { lat: number; lng: number } => {
+  const lat = gy * D_LAT_STEP;
+  const bandGy = Math.round(Math.round(gy) / LAT_BAND_CELLS) * LAT_BAND_CELLS;
+  const bandLat = bandGy * D_LAT_STEP;
+  const cosLat = Math.max(0.15, Math.cos((bandLat * Math.PI) / 180));
+  const dLngStep = D_LAT_STEP / cosLat;
+  const lng = gx * dLngStep;
+  return { lat, lng };
 };
 
 export interface AnomalyCycleInfo {
@@ -71,6 +108,28 @@ export interface MacroAnomalyHit {
   desc: string;
 }
 
+export interface MacroAnomalyClusterDescriptor {
+  clusterId: string;
+  cycleId: number;
+  mx: number;
+  my: number;
+  cx: number;
+  cy: number;
+  centerLat: number;
+  centerLng: number;
+  baseRadius: number;
+  maxReach: number;
+  phase1: number;
+  phase2: number;
+  phase3: number;
+  phase4: number;
+  stretch: number;
+  cosR: number;
+  sinR: number;
+  noiseSeed: number;
+  profile: AnomalyProfile;
+}
+
 const PROFILES: AnomalyProfile[] = ['radiation', 'chemical', 'thermal', 'gravi'];
 
 export const ANOMALY_PROFILE_META: Record<
@@ -78,6 +137,8 @@ export const ANOMALY_PROFILE_META: Record<
   {
     label: string;
     badgeClass: string;
+    cloudMidRgb: [number, number, number];
+    cloudOuterRgb: [number, number, number];
     coreName: string;
     coreDesc: string;
     perimeterNames: [string, string];
@@ -87,57 +148,182 @@ export const ANOMALY_PROFILE_META: Record<
   }
 > = {
   radiation: {
-    label: 'Ізотопний розлом',
-    badgeClass: 'text-rose-300 border-rose-500/70 bg-rose-950/60',
-    coreName: 'Епіцентр воронки Астату-211',
-    coreDesc: 'Критичне гамма-випромінювання та флуоресцентний ґрунт. Найвища концентрація чистих осколків Астату.',
-    perimeterNames: ['Шлейф ізотопного розлому', 'Зона радіоактивного попелу'],
+    label: 'Ізотопний смог',
+    badgeClass: 'text-amber-200 border-amber-500/70 bg-amber-950/60',
+    // Теплий сірчано-жовтий відтінок
+    cloudMidRgb: [238, 198, 62],
+    cloudOuterRgb: [198, 156, 38],
+    coreName: 'Червоний епіцентр Астату-211',
+    coreDesc: 'Густе червоне ядро ізотопної хмари з піковим гамма-випромінюванням та високою концентрацією осколків.',
+    perimeterNames: ['Сірчано-жовтий шлейф ізотопу', 'Хмара радіоактивного пилу'],
     perimeterDescs: [
-      'Підвищений радіаційний фон на підступах до воронки. Дозиметр тріщить без упину.',
-      'Сірий іонізований пил осідає на спорядженні. Потрібен респіратор або протигаз.'
+      'Напівпрозора жовтувата завіса іонізованого пилу накрила локацію. Дозиметр фіксує активний фон.',
+      'Важкий радіоактивний аерозоль осідає на спорядженні. Захист дихання сповільнює опромінення.'
     ],
     basePerimeterHazard: 0.42,
     baseCoreHazard: 0.78
   },
   chemical: {
-    label: 'Хімічний викид',
-    badgeClass: 'text-lime-300 border-lime-500/70 bg-lime-950/60',
-    coreName: 'Ядро токсичного викиду',
-    coreDesc: 'Густі їдкі випари розʼїдають незахищені легені та тканину. У центрі кристалізуються рідкісні органічні кокони.',
-    perimeterNames: ['Отруйний кислотний шлейф', 'Низина хімічного туману'],
+    label: 'Кислотна хмара',
+    badgeClass: 'text-lime-200 border-lime-500/70 bg-lime-950/60',
+    // Зеленкувато-гірчичний жовтий відтінок
+    cloudMidRgb: [196, 224, 58],
+    cloudOuterRgb: [148, 182, 38],
+    coreName: 'Червоний епіцентр токсичного викиду',
+    coreDesc: 'Концентроване багряне серце кислотної хмари. Розʼїдає фільтри, але приховує рідкісні органічні кокони.',
+    perimeterNames: ['Гірчичний кислотний туман', 'Шлейф їдких випарів'],
     perimeterDescs: [
-      'Жовтуватий їдкий серпанок стелиться над землею. Без фільтрів дихання швидко падає захист.',
-      'Рослинність побіліла від кислотних опадів на межі хімічного розлому.'
+      'Жовто-зеленкуватий їдкий серпанок стелиться між обʼєктами локації.',
+      'Токсична хмара повільно дрейфує над сектором, подразнюючи дихальні шляхи без протигаза.'
     ],
     basePerimeterHazard: 0.36,
     baseCoreHazard: 0.72
   },
   thermal: {
-    label: 'Термічний розлом',
-    badgeClass: 'text-orange-300 border-orange-500/70 bg-orange-950/60',
-    coreName: 'Жерло термічного розлому',
-    coreDesc: 'Розпечені тріщини в породі викидають хвилі сухого жару та плавлять метал, формуючи ізотопні жили.',
-    perimeterNames: ['Обпалений термічний шлейф', 'Поле теплового марева'],
+    label: 'Термічний попіл',
+    badgeClass: 'text-orange-200 border-orange-500/70 bg-orange-950/60',
+    // Вохристо-бурштиновий теплий відтінок
+    cloudMidRgb: [245, 164, 54],
+    cloudOuterRgb: [204, 120, 36],
+    coreName: 'Червоний епіцентр термічної хмари',
+    coreDesc: 'Розжарене червоне ядро пеплової хмари, де формуються живі ізотопні жили.',
+    perimeterNames: ['Вохриста хмара розпеченого попелу', 'Шлейф теплового марева'],
     perimeterDescs: [
-      'Повітря тремтить від високої температури, під підошвами хрумтить спечений шлак.',
-      'Гарячі конвекційні потоки несуть розпечений пил із глибини розлому.'
+      'Сухий жовто-гарячий смог висить над місцевістю, нагріваючи метал і повітря.',
+      'Густий попелястий туман несе жар і радіоактивні мікрочастинки з центру викиду.'
     ],
     basePerimeterHazard: 0.35,
     baseCoreHazard: 0.68
   },
   gravi: {
-    label: 'Граві-електровихор',
-    badgeClass: 'text-purple-300 border-purple-500/70 bg-purple-950/60',
-    coreName: 'Епіцентр граві-електровихору',
-    coreDesc: 'Простір викривлений локальною гравітацією, між завислим камінням бʼють високовольтні дуги.',
-    perimeterNames: ['Іонізована зона викривлення', 'Периметр гравітаційної лійки'],
+    label: 'Іонізований вихор',
+    badgeClass: 'text-yellow-200 border-purple-400/70 bg-purple-950/50',
+    // Блідо-шафрановий жовтий із легким фіалковим серпанком по краях
+    cloudMidRgb: [224, 196, 116],
+    cloudOuterRgb: [176, 150, 194],
+    coreName: 'Червоний епіцентр граві-вихору',
+    coreDesc: 'Багряна зона максимальної іонізації та просторового резонансу в центрі хмари.',
+    perimeterNames: ['Шафрановий іонізований туман', 'Хмара статичного збурення'],
     perimeterDescs: [
-      'Повітря пахне озоном, дрібне каміння та пил повільно відриваються від землі.',
-      'Стрілка компаса хаотично обертається, а по металу пробігають статичні іскри.'
+      'Блідо-жовтий наелектризований серпанок тріщить статикою над усією локацією.',
+      'Стрілка компаса тремтить під куполом аномальної хмари, у повітрі пахне озоном.'
     ],
     basePerimeterHazard: 0.38,
     baseCoreHazard: 0.75
   }
+};
+
+export const buildMacroClusterDescriptor = (
+  mx: number,
+  my: number,
+  cycleId: number
+): MacroAnomalyClusterDescriptor => {
+  const seed = ((cycleId % 100000) * 131 + 17) | 0;
+
+  const cx = mx * MACRO_SIZE + 5.2 + hash2D(mx, my, seed + 1) * 5.6;
+  const cy = my * MACRO_SIZE + 5.2 + hash2D(mx, my, seed + 2) * 5.6;
+
+  // Органічна хмара площею ~22..38 секторів
+  const baseRadius = 2.65 + hash2D(mx, my, seed + 3) * 0.72;
+  const phase1 = hash2D(mx, my, seed + 4) * Math.PI * 2;
+  const phase2 = hash2D(mx, my, seed + 5) * Math.PI * 2;
+  const phase3 = hash2D(mx, my, seed + 6) * Math.PI * 2;
+  const phase4 = hash2D(mx, my, seed + 10) * Math.PI * 2;
+  const stretch = 0.78 + hash2D(mx, my, seed + 7) * 0.48;
+  const rot = hash2D(mx, my, seed + 8) * Math.PI;
+  const noiseSeed = Math.floor(hash2D(mx, my, seed + 11) * 100000);
+
+  const profileIdx = Math.floor(hash2D(mx, my, seed + 9) * PROFILES.length) % PROFILES.length;
+  const profile = PROFILES[profileIdx];
+  const centerGeo = anomalyGridToGeo(cx, cy);
+
+  return {
+    clusterId: `${cycleId}_${mx}_${my}`,
+    cycleId,
+    mx,
+    my,
+    cx,
+    cy,
+    centerLat: centerGeo.lat,
+    centerLng: centerGeo.lng,
+    baseRadius,
+    maxReach: baseRadius * 1.85,
+    phase1,
+    phase2,
+    phase3,
+    phase4,
+    stretch,
+    cosR: Math.cos(rot),
+    sinR: Math.sin(rot),
+    noiseSeed,
+    profile
+  };
+};
+
+// Спільна математична функція поля хмари (1:1 між візуальним рендером на мапі та ігровими секторами)
+export const sampleClusterCloudField = (
+  gx: number,
+  gy: number,
+  cl: MacroAnomalyClusterDescriptor
+): { ratio: number; puff: number } | null => {
+  const dx = gx - cl.cx;
+  const dy = gy - cl.cy;
+  const rx = (dx * cl.cosR - dy * cl.sinR) / cl.stretch;
+  const ry = (dx * cl.sinR + dy * cl.cosR) * cl.stretch;
+  const dist = Math.hypot(rx, ry);
+
+  if (dist > cl.maxReach) {
+    return null;
+  }
+
+  const theta = Math.atan2(ry, rx);
+  const harmonicMod =
+    1.0 +
+    0.23 * Math.sin(2 * theta + cl.phase1) +
+    0.17 * Math.cos(3 * theta + cl.phase2) +
+    0.12 * Math.sin(4 * theta + cl.phase3) +
+    0.09 * Math.cos(5 * theta + cl.phase4);
+
+  const noiseWarp = (fbmCloud2D(gx * 0.48, gy * 0.48, cl.noiseSeed) - 0.5) * 0.42;
+  const effectiveRadius = cl.baseRadius * (harmonicMod + noiseWarp);
+  const ratio = dist / Math.max(0.1, effectiveRadius);
+
+  if (ratio > 1.14) {
+    return null;
+  }
+
+  const puff = fbmCloud2D(gx * 0.92 + 11.3, gy * 0.92 - 7.1, cl.noiseSeed + 199);
+  return { ratio, puff };
+};
+
+export const getNearbyMacroAnomalyClusters = (
+  centerLat: number,
+  centerLng: number,
+  nowMs = Date.now()
+): MacroAnomalyClusterDescriptor[] => {
+  const cycleId = Math.floor(nowMs / ANOMALY_CYCLE_MS);
+  const clusters = new Map<string, MacroAnomalyClusterDescriptor>();
+
+  // Збираємо макро-квадрати у радіусі ~2.2 км навколо камери (стійко навіть на стиках широтних смуг)
+  const latStep = D_LAT_STEP * MACRO_SIZE;
+  const cosLat = Math.max(0.15, Math.cos((centerLat * Math.PI) / 180));
+  const lngStep = latStep / cosLat;
+
+  for (let oy = -1; oy <= 1; oy++) {
+    for (let ox = -1; ox <= 1; ox++) {
+      const sampleLat = centerLat + oy * latStep;
+      const sampleLng = centerLng + ox * lngStep;
+      const { gx, gy } = geoToStableAnomalyGrid(sampleLat, sampleLng);
+      const mx = Math.floor(gx / MACRO_SIZE);
+      const my = Math.floor(gy / MACRO_SIZE);
+      const key = `${cycleId}_${mx}_${my}`;
+      if (!clusters.has(key)) {
+        clusters.set(key, buildMacroClusterDescriptor(mx, my, cycleId));
+      }
+    }
+  }
+
+  return Array.from(clusters.values());
 };
 
 export const evaluateMacroAnomaly = (
@@ -148,54 +334,19 @@ export const evaluateMacroAnomaly = (
   const { gx, gy } = geoToStableAnomalyGrid(lat, lng);
   const mx = Math.floor(gx / MACRO_SIZE);
   const my = Math.floor(gy / MACRO_SIZE);
-
   const cycleId = Math.floor(nowMs / ANOMALY_CYCLE_MS);
-  const seed = ((cycleId % 100000) * 131 + 17) | 0;
 
-  const cx = mx * MACRO_SIZE + 5 + hash2D(mx, my, seed + 1) * 6.0;
-  const cy = my * MACRO_SIZE + 5 + hash2D(mx, my, seed + 2) * 6.0;
-
-  // Органічна пляма площею 21..38 секторів
-  const baseRadius = 2.65 + hash2D(mx, my, seed + 3) * 0.75;
-  const phase1 = hash2D(mx, my, seed + 4) * Math.PI * 2;
-  const phase2 = hash2D(mx, my, seed + 5) * Math.PI * 2;
-  const phase3 = hash2D(mx, my, seed + 6) * Math.PI * 2;
-  const stretch = 0.8 + hash2D(mx, my, seed + 7) * 0.45;
-  const rot = hash2D(mx, my, seed + 8) * Math.PI;
-
-  const dx = gx - cx;
-  const dy = gy - cy;
-  const cosR = Math.cos(rot);
-  const sinR = Math.sin(rot);
-
-  const rx = (dx * cosR - dy * sinR) / stretch;
-  const ry = (dx * sinR + dy * cosR) * stretch;
-  const dist = Math.hypot(rx, ry);
-
-  if (dist > baseRadius * 1.56) {
+  const cluster = buildMacroClusterDescriptor(mx, my, cycleId);
+  const sample = sampleClusterCloudField(gx, gy, cluster);
+  if (!sample || sample.ratio > 1.0) {
     return null;
   }
 
-  const theta = Math.atan2(ry, rx);
-  const harmonicMod =
-    1.0 +
-    0.24 * Math.sin(2 * theta + phase1) +
-    0.18 * Math.cos(3 * theta + phase2) +
-    0.12 * Math.sin(5 * theta + phase3);
-
-  const effectiveRadius = baseRadius * harmonicMod;
-  if (dist > effectiveRadius) {
-    return null;
-  }
-
-  const ratio = dist / Math.max(0.1, effectiveRadius);
+  const { ratio } = sample;
   const isCore = ratio <= 0.38;
   const tier: AnomalyZoneTier = isCore ? 'core' : 'perimeter';
   const intensity = Number(Math.max(0.1, 1 - ratio).toFixed(2));
-
-  const profileIdx = Math.floor(hash2D(mx, my, seed + 9) * PROFILES.length) % PROFILES.length;
-  const profile = PROFILES[profileIdx];
-  const meta = ANOMALY_PROFILE_META[profile];
+  const meta = ANOMALY_PROFILE_META[cluster.profile];
 
   const variantBit = (((gx + gy) % 2) + 2) % 2;
   const radHazard = isCore
@@ -203,14 +354,14 @@ export const evaluateMacroAnomaly = (
     : Number((meta.basePerimeterHazard + (1 - ratio) * 0.1).toFixed(2));
 
   return {
-    profile,
+    profile: cluster.profile,
     tier,
     intensity,
     radHazard,
-    clusterId: `${cycleId}_${mx}_${my}`,
-    id: isCore ? `anomaly_${profile}_core` : `anomaly_${profile}_perimeter`,
+    clusterId: cluster.clusterId,
+    id: isCore ? `anomaly_${cluster.profile}_core` : `anomaly_${cluster.profile}_perimeter`,
     name: isCore ? meta.coreName : meta.perimeterNames[variantBit],
-    shortName: isCore ? 'ЯДРО АНОМАЛІЇ' : 'ШЛЕЙФ АНОМАЛІЇ',
+    shortName: isCore ? 'ЕПІЦЕНТР ХМАРИ' : 'АНОМАЛЬНА ХМАРА',
     desc: isCore ? meta.coreDesc : meta.perimeterDescs[variantBit]
   };
 };

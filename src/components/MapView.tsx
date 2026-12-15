@@ -15,7 +15,6 @@ import {
   User
 } from 'lucide-react';
 import type {
-  AnomalyProfile,
   AnomalyZoneTier,
   Coordinates,
   ExpeditionState,
@@ -39,44 +38,18 @@ import {
   type TargetSelection
 } from './map/mapHelpers';
 import { MapAtmosphereAndFog } from './map/MapAtmosphereAndFog';
+import { AnomalyCloudsOverlay } from './map/AnomalyCloudsOverlay';
 import { MobileQuickActions, SectorDetailsSidebar } from './map/SectorDetailsPanel';
 import { useMapGridAndCamera } from '../hooks/useMapGridAndCamera';
 import { soundEngine } from '../utils/soundEngine';
-
-const getAnomalyAuraGradient = (
-  profile: AnomalyProfile,
-  tier?: AnomalyZoneTier
-): string => {
-  const isCore = tier === 'core';
-  switch (profile) {
-    case 'chemical':
-      return isCore
-        ? 'radial-gradient(circle, rgba(163,230,53,0.34) 0%, rgba(132,204,22,0.14) 48%, transparent 74%)'
-        : 'radial-gradient(circle, rgba(163,230,53,0.16) 0%, rgba(132,204,22,0.05) 52%, transparent 75%)';
-    case 'thermal':
-      return isCore
-        ? 'radial-gradient(circle, rgba(251,146,60,0.36) 0%, rgba(234,88,12,0.15) 48%, transparent 74%)'
-        : 'radial-gradient(circle, rgba(251,146,60,0.17) 0%, rgba(234,88,12,0.06) 52%, transparent 75%)';
-    case 'gravi':
-      return isCore
-        ? 'radial-gradient(circle, rgba(192,132,252,0.36) 0%, rgba(147,51,234,0.15) 48%, transparent 74%)'
-        : 'radial-gradient(circle, rgba(192,132,252,0.17) 0%, rgba(147,51,234,0.06) 52%, transparent 75%)';
-    case 'radiation':
-    default:
-      return isCore
-        ? 'radial-gradient(circle, rgba(251,113,133,0.38) 0%, rgba(225,29,72,0.15) 48%, transparent 74%)'
-        : 'radial-gradient(circle, rgba(251,113,133,0.17) 0%, rgba(225,29,72,0.06) 52%, transparent 75%)';
-  }
-};
 
 interface SectorMarkerItemProps {
   sectorKey: string;
   screenX: number;
   screenY: number;
   icon: SectorDefinition['icon'];
-  anomalyProfile?: AnomalyProfile;
+  hasAnomalyCloud: boolean;
   anomalyTier?: AnomalyZoneTier;
-  isPelengOnly?: boolean;
   distanceMeters: number;
   isFog: boolean;
   isSelected: boolean;
@@ -89,14 +62,13 @@ interface SectorMarkerItemProps {
   isBlockedWater: boolean;
 }
 
-// Мемоізований маркер сектора на GPU translate3d з візуалізацією поля макро-аномалій (Ядро / Шлейф / Пеленг)
+// Мемоізований маркер сектора на GPU translate3d: завжди зберігає рідну іконку локації без дублювання значків аномалій
 const SectorMarkerItem = React.memo<SectorMarkerItemProps>(({
   screenX,
   screenY,
   icon,
-  anomalyProfile,
+  hasAnomalyCloud,
   anomalyTier,
-  isPelengOnly = false,
   distanceMeters,
   isFog,
   isSelected,
@@ -144,17 +116,14 @@ const SectorMarkerItem = React.memo<SectorMarkerItemProps>(({
     );
   }
 
-  const isAnomaly = Boolean(anomalyProfile || icon === 'anomaly');
-  const isCore = anomalyTier === 'core';
+  const isCore = hasAnomalyCloud && anomalyTier === 'core';
   const isPartiallySearched = searchesLeft < 4 && !isDepleted;
-  const isDimmedMemory = !isLiveRadar && isEverExplored && !isPelengOnly;
+  const isDimmedMemory = !isLiveRadar && isEverExplored;
 
   const badgeCircleClass = isCore
-    ? 'bg-rose-950/90 border border-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.8)]'
-    : isAnomaly
-    ? isPelengOnly
-      ? 'bg-[#120b18]/90 border border-dashed border-cyan-400/80'
-      : 'bg-[#170c16]/85 border border-purple-500/55'
+    ? 'bg-black/65 ring-1 ring-red-500/65'
+    : hasAnomalyCloud
+    ? 'bg-black/55 ring-1 ring-amber-400/35'
     : 'bg-black/45';
 
   return (
@@ -164,31 +133,13 @@ const SectorMarkerItem = React.memo<SectorMarkerItemProps>(({
         left: 0,
         top: 0,
         transform: `translate3d(${screenX}px, ${screenY}px, 0) translate(-50%, -50%)`,
-        zIndex: isCore ? 23 : isAnomaly ? 22 : 20
+        zIndex: 20
       }}
       className={`pointer-events-none flex flex-col items-center justify-center ${
         isDimmedMemory ? 'opacity-60' : ''
       }`}
     >
-      {/* М'яке світіння сектора макро-аномалії: сусідні клітинки зливаються в органічну пляму 20-40 секторів */}
-      {isAnomaly && anomalyProfile && (
-        <div
-          style={{
-            background: getAnomalyAuraGradient(anomalyProfile, anomalyTier)
-          }}
-          className={`absolute rounded-full pointer-events-none ${
-            isCore ? 'w-[86px] h-[86px]' : 'w-[76px] h-[76px]'
-          }`}
-        />
-      )}
-
       <div className="relative flex items-center justify-center">
-        {isCore && !isSelected && !isExpeditionDestination && (
-          <div className="absolute w-10 h-10 rounded-full border border-rose-400/75 bg-rose-500/10 animate-pulse" />
-        )}
-        {isPelengOnly && !isSelected && !isExpeditionDestination && (
-          <div className="absolute w-9 h-9 rounded-full border border-dashed border-cyan-400/60" />
-        )}
         {isSelected && (
           <div className="absolute w-10 h-10 rounded-full border-2 border-yellow-400 bg-yellow-400/15 shadow-[0_0_12px_rgba(250,204,21,0.65)]" />
         )}
@@ -202,12 +153,7 @@ const SectorMarkerItem = React.memo<SectorMarkerItemProps>(({
           ) : isScanning ? (
             <Radio className="w-4 h-4 text-emerald-500/50" />
           ) : (
-            <SectorTacticalIcon
-              icon={icon}
-              anomalyProfile={anomalyProfile}
-              anomalyTier={anomalyTier}
-              className="w-5 h-5"
-            />
+            <SectorTacticalIcon icon={icon} className="w-5 h-5" />
           )}
         </div>
 
@@ -233,21 +179,13 @@ const SectorMarkerItem = React.memo<SectorMarkerItemProps>(({
             : isDepleted
             ? 'text-rose-400'
             : isCore
-            ? 'text-rose-300 border border-rose-500/60'
-            : isPelengOnly
-            ? 'text-cyan-300'
-            : isAnomaly
-            ? 'text-purple-200'
+            ? 'text-red-300'
+            : hasAnomalyCloud
+            ? 'text-amber-200/90'
             : 'text-emerald-400/85'
         }`}
       >
-        {isExpeditionDestination
-          ? `ЦІЛЬ • ${distanceMeters}м`
-          : isCore
-          ? `ЯДРО • ${distanceMeters}м`
-          : isPelengOnly
-          ? `ПЕЛЕНГ • ${distanceMeters}м`
-          : `${distanceMeters}м`}
+        {isExpeditionDestination ? `ЦІЛЬ • ${distanceMeters}м` : `${distanceMeters}м`}
       </span>
     </div>
   );
@@ -356,7 +294,6 @@ export const MapView: React.FC<MapViewProps> = ({
     zoom
   });
 
-  // Стабільний центр радара поточного сектора (щоб Canvas туману війни не перемальовувався під час маршу)
   const radarCenterScreen = useMemo(() => {
     if (transitRouteScreens) return transitRouteScreens.start;
     return playerScreen;
@@ -406,7 +343,7 @@ export const MapView: React.FC<MapViewProps> = ({
             <div
               title={
                 pelengBonusMeters > 0
-                  ? `Живий радар ${liveRadarRadius}м + Пеленг аномалій +${pelengBonusMeters}м`
+                  ? `Живий радар ${liveRadarRadius}м + Пеленг спектра хмар +${pelengBonusMeters}м`
                   : 'Поточний радіус живого радара'
               }
               className="hidden sm:flex items-center gap-1 text-[#8fb098] bg-[#08100b]/90 px-2 py-1 rounded border border-[#1d3323] text-[10px] font-mono shrink-0"
@@ -419,14 +356,14 @@ export const MapView: React.FC<MapViewProps> = ({
             </div>
 
             <div
-              title="Час до каскадного зсуву макро-аномалій (цикл 7 год)"
+              title="Час до каскадного зсуву аномальних хмар (цикл 7 год)"
               className={`hidden md:flex items-center gap-1 px-2 py-1 rounded border text-[10px] font-mono shrink-0 ${
                 anomalyCycle.isPreSurgeWarning
                   ? 'bg-rose-950/90 border-rose-500 text-rose-200 animate-pulse'
-                  : 'bg-[#0c0a12]/90 border-purple-800/60 text-purple-300'
+                  : 'bg-[#12100a]/90 border-amber-700/60 text-amber-200'
               }`}
             >
-              <Zap className="w-3 h-3 text-purple-400 shrink-0" />
+              <Zap className="w-3 h-3 text-amber-400 shrink-0" />
               <span>
                 {anomalyCycle.isPreSurgeWarning ? 'Викид: ' : 'Зсув: '}
                 {anomalyCycle.formattedRemaining}
@@ -501,7 +438,7 @@ export const MapView: React.FC<MapViewProps> = ({
             })}
           </div>
 
-          {/* 2. Атмосферні ефекти та туман війни */}
+          {/* 2. Атмосферні ефекти та туман війни (z-10) */}
           <MapAtmosphereAndFog
             environment={environment}
             containerSize={containerSize}
@@ -514,7 +451,19 @@ export const MapView: React.FC<MapViewProps> = ({
             zoom={zoom}
           />
 
-          {/* 2.2 Кільце дальнього пеленгу аномалій (активується за наявності Дозиметра або Детектора «Ведмідь») */}
+          {/* 2.1 Органічні хмари макро-аномалій з червоним епіцентром ПОВЕРХ туману війни (z-[12]) */}
+          <AnomalyCloudsOverlay
+            cameraLatLng={cameraLatLng}
+            cameraWorld={cameraWorld}
+            containerSize={containerSize}
+            playerCoords={coords}
+            cycleId={anomalyCycle.cycleId}
+            liveRadarRadius={liveRadarRadius}
+            pelengBonusMeters={pelengBonusMeters}
+            zoom={zoom}
+          />
+
+          {/* 2.2 Кільце дальнього пеленгу спектра хмар (за наявності Дозиметра або Детектора «Ведмідь») */}
           {pelengBonusMeters > 0 && (
             <div
               style={{
@@ -527,7 +476,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   radarCenterScreen.x - pelengTotalRadius
                 )}px, ${Math.round(radarCenterScreen.y - pelengTotalRadius)}px, 0)`
               }}
-              className="pointer-events-none z-[12] rounded-full border border-dashed border-cyan-400/25"
+              className="pointer-events-none z-[13] rounded-full border border-dashed border-cyan-400/25"
             />
           )}
 
@@ -804,7 +753,7 @@ export const MapView: React.FC<MapViewProps> = ({
               );
             })}
 
-            {/* Сектори світу */}
+            {/* Сектори світу зі збереженими рідними іконками локацій */}
             {visibleSectors.map((sector) => {
               if (sector.isCurrent || (sector.isCampSector && !isAtCamp)) return null;
 
@@ -833,9 +782,8 @@ export const MapView: React.FC<MapViewProps> = ({
                   screenX={sector.screenX}
                   screenY={sector.screenY}
                   icon={sector.data.icon}
-                  anomalyProfile={sector.data.anomalyProfile}
+                  hasAnomalyCloud={Boolean(sector.data.anomalyProfile)}
                   anomalyTier={sector.data.anomalyTier}
-                  isPelengOnly={sector.isPelengOnly}
                   distanceMeters={sector.distanceMeters}
                   isFog={sector.isFog}
                   isSelected={isSelected}

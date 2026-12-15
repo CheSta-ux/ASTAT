@@ -576,7 +576,7 @@ export default function App() {
       )}
 
       <footer className="border-t border-[#1d2720] bg-[#0c120e] px-4 py-2 text-[10px] text-[#556b5b] hidden md:flex flex-wrap items-center justify-between gap-2">
-        <div>ASTAT HYBRID RPG ENGINE v0.1.0 • UA-АНТИМАТЕРІЯ • УКРАЇНСЬКА ЛОКАЛІЗАЦІЯ</div>
+        <div>ASTAT HYBRID RPG ENGINE v0.1.1 • UA-АНТИМАТЕРІЯ • УКРАЇНСЬКА ЛОКАЛІЗАЦІЯ</div>
         <div className="flex items-center gap-3">
           <span>GPS: {coords.lat.toFixed(5)}° N, {coords.lng.toFixed(5)}° E</span>
           <span>Статус зв'язку: АКТИВНИЙ</span>

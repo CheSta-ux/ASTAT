@@ -13,7 +13,7 @@ import {
   ShieldAlert,
   Shield,
   Flame,
-  Zap,
+  CloudFog,
   Users
 } from 'lucide-react';
 import type {
@@ -102,37 +102,40 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
 
   if (expedition) return null;
 
-  const isTargetVisibleAnomaly = Boolean(
-    selectedTarget && !selectedTarget.isFog && selectedTarget.data.biomeType === 'anomaly'
-  );
-  const isCurrentAnomaly = Boolean(
-    !isAtCamp && currentSectorInfo && currentSectorInfo.biomeType === 'anomaly'
-  );
+  // Оскільки сама аномальна хмара та її червоний епіцентр видимі поверх туману, попереджаємо про входження в хмару!
+  const isTargetUnderCloud = Boolean(selectedTarget?.data.anomalyProfile);
+  const isTargetRedCore = Boolean(selectedTarget?.data.anomalyTier === 'core');
+  const isCurrentUnderCloud = Boolean(!isAtCamp && currentSectorInfo?.anomalyProfile);
+  const isCurrentRedCore = Boolean(!isAtCamp && currentSectorInfo?.anomalyTier === 'core');
 
   return (
     <div className="lg:hidden mt-2 z-30">
       {selectedTarget && !isSelectedCurrent && routeEstimates && (
         <div
           className={`p-2.5 bg-[#121c15] border ${
-            isTargetVisibleAnomaly ? 'border-rose-500/80' : 'border-amber-500/80'
+            isTargetRedCore
+              ? 'border-red-500/85'
+              : isTargetUnderCloud
+              ? 'border-amber-400/85'
+              : 'border-amber-500/80'
           } rounded-lg shadow-2xl flex items-center justify-between gap-2 animate-in fade-in slide-in-from-bottom-2`}
         >
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 truncate">
-              {isTargetVisibleAnomaly && (
+              {isTargetUnderCloud && (
                 <span
                   className={`text-[9px] font-extrabold px-1.5 py-0.2 rounded border shrink-0 ${
-                    selectedTarget.data.anomalyTier === 'core'
-                      ? 'bg-rose-950 border-rose-500 text-rose-200'
-                      : 'bg-purple-950 border-purple-500/80 text-purple-200'
+                    isTargetRedCore
+                      ? 'bg-red-950 border-red-500 text-red-200'
+                      : 'bg-amber-950 border-amber-500/80 text-amber-200'
                   }`}
                 >
-                  {selectedTarget.data.anomalyTier === 'core' ? 'ЯДРО' : 'ШЛЕЙФ'}
+                  {isTargetRedCore ? 'ЕПІЦЕНТР' : 'ХМАРА'}
                 </span>
               )}
               <span
                 className={`font-bold text-xs truncate ${
-                  isTargetVisibleAnomaly ? 'text-rose-200' : 'text-amber-400'
+                  isTargetRedCore ? 'text-red-200' : 'text-amber-300'
                 }`}
               >
                 {selectedTarget.isFog ? 'Розвідка невідомого сектора' : selectedTarget.data.name}
@@ -149,11 +152,19 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
                 Ситість:{' '}
                 <b className={notEnoughHunger ? 'text-red-400' : 'text-amber-400'}>-{routeEstimates.hungerCost}%</b>
               </span>
-              {isTargetVisibleAnomaly && (
+              {isTargetUnderCloud && !selectedTarget.isFog && (
                 <>
                   <span>•</span>
-                  <span className="text-rose-300">
+                  <span className={isTargetRedCore ? 'text-red-300' : 'text-amber-200'}>
                     Фон <b>{Math.round(selectedTarget.data.radHazard * 100)}%</b> (Зах. {targetHazardResistPercent}%)
+                  </span>
+                </>
+              )}
+              {isTargetUnderCloud && selectedTarget.isFog && (
+                <>
+                  <span>•</span>
+                  <span className={isTargetRedCore ? 'text-red-300' : 'text-amber-200'}>
+                    {isTargetRedCore ? 'Червоний епіцентр' : 'Під хмарою'}
                   </span>
                 </>
               )}
@@ -195,12 +206,26 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
 
       {(!selectedTarget || isSelectedCurrent) && (
         <div className="space-y-2">
-          {isCurrentAnomaly && currentSectorInfo && (
-            <div className="px-2.5 py-1.5 rounded-lg bg-[#160d12] border border-rose-600/70 flex items-center justify-between gap-2 text-[10.5px] font-mono">
-              <span className="flex items-center gap-1.5 text-rose-200 font-bold truncate">
-                <Zap className="w-3.5 h-3.5 text-rose-400 animate-pulse shrink-0" />
+          {isCurrentUnderCloud && currentSectorInfo && (
+            <div
+              className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 text-[10.5px] font-mono ${
+                isCurrentRedCore
+                  ? 'bg-[#1c0a0d] border-red-500/80'
+                  : 'bg-[#171409] border-amber-500/70'
+              }`}
+            >
+              <span
+                className={`flex items-center gap-1.5 font-bold truncate ${
+                  isCurrentRedCore ? 'text-red-200' : 'text-amber-200'
+                }`}
+              >
+                <CloudFog
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    isCurrentRedCore ? 'text-red-400 animate-pulse' : 'text-amber-400'
+                  }`}
+                />
                 <span className="truncate">
-                  {currentSectorInfo.anomalyTier === 'core' ? 'ЯДРО' : 'ШЛЕЙФ'} • Фон{' '}
+                  {isCurrentRedCore ? 'ЕПІЦЕНТР ХМАРИ' : 'АНОМАЛЬНА ХМАРА'} • Фон{' '}
                   {Math.round(currentSectorInfo.radHazard * 100)}%
                 </span>
               </span>
@@ -363,10 +388,9 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
   const currentAnomalyMeta = currentSectorInfo.anomalyProfile
     ? ANOMALY_PROFILE_META[currentSectorInfo.anomalyProfile]
     : null;
-  const targetAnomalyMeta =
-    selectedTarget && !selectedTarget.isFog && selectedTarget.data.anomalyProfile
-      ? ANOMALY_PROFILE_META[selectedTarget.data.anomalyProfile]
-      : null;
+  const targetAnomalyMeta = selectedTarget?.data.anomalyProfile
+    ? ANOMALY_PROFILE_META[selectedTarget.data.anomalyProfile]
+    : null;
 
   return (
     <div className="hidden lg:flex bg-[#101712] border border-[#233327] rounded-lg p-3.5 sm:p-4 flex-col justify-between shadow-xl">
@@ -380,8 +404,6 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
               </span>
               <SectorTacticalIcon
                 icon={transitProgress.destData.icon}
-                anomalyProfile={transitProgress.destData.anomalyProfile}
-                anomalyTier={transitProgress.destData.anomalyTier}
                 className="w-4 h-4 text-amber-400 shrink-0"
               />
               <span className="text-xs font-bold text-slate-100 truncate">
@@ -418,8 +440,6 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
           <h3 className="text-base md:text-lg font-bold text-slate-100 mt-1 flex items-center gap-2">
             <SectorTacticalIcon
               icon={isAtCamp ? 'camp' : currentSectorInfo.icon}
-              anomalyProfile={isAtCamp ? undefined : currentSectorInfo.anomalyProfile}
-              anomalyTier={isAtCamp ? undefined : currentSectorInfo.anomalyTier}
               className="w-5 h-5"
             />
             <span>{isAtCamp ? 'Укріплений базовий табір' : currentSectorInfo.name}</span>
@@ -427,6 +447,42 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
           <p className="text-xs text-[#8ea393] mt-2 italic border-l-2 border-[#2b4432] pl-2.5">
             {isAtCamp ? 'Ваш безпечний притулок. Вогнище тліє, периметр під контролем.' : currentSectorInfo.desc}
           </p>
+
+          {/* Банер атмосферної аномальної хмари поверх поточної локації */}
+          {currentSectorInfo.anomalyProfile && !isAtCamp && (
+            <div
+              className={`mt-2.5 p-2.5 rounded-lg border text-[11px] space-y-1 ${
+                currentSectorInfo.anomalyTier === 'core'
+                  ? 'bg-[#1c090d] border-red-500/80 text-red-100'
+                  : 'bg-[#171308] border-amber-500/70 text-amber-100'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 font-bold">
+                <span className="flex items-center gap-1.5">
+                  <CloudFog
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      currentSectorInfo.anomalyTier === 'core'
+                        ? 'text-red-400 animate-pulse'
+                        : 'text-amber-400'
+                    }`}
+                  />
+                  <span>
+                    {currentSectorInfo.anomalyTier === 'core'
+                      ? 'ЧЕРВОНИЙ ЕПІЦЕНТР ХМАРИ'
+                      : 'НАКРИТО АНОМАЛЬНОЮ ХМАРОЮ'}
+                  </span>
+                </span>
+                {currentAnomalyMeta && (
+                  <span className="text-[10px] opacity-90">{currentAnomalyMeta.label}</span>
+                )}
+              </div>
+              {currentSectorInfo.anomalyCloudDesc && (
+                <p className="text-[10.5px] opacity-85 leading-snug">
+                  {currentSectorInfo.anomalyCloudDesc}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
             {isAtCamp ? (
@@ -442,19 +498,6 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
               <span className="bg-[#17231a] px-2 py-1 rounded border border-[#263b2c] text-[#a4baa8] flex items-center gap-1">
                 <span>Пошуків залишилось:</span>
                 <b className="text-emerald-400">{currentSearchStatus.searchesLeft}/4</b>
-              </span>
-            )}
-
-            {currentSectorInfo.anomalyTier && !isAtCamp && (
-              <span
-                className={`px-2 py-1 rounded border font-bold ${
-                  currentSectorInfo.anomalyTier === 'core'
-                    ? 'bg-rose-950/75 border-rose-500/80 text-rose-200 animate-pulse'
-                    : currentAnomalyMeta?.badgeClass || 'bg-purple-950/60 border-purple-500/70 text-purple-200'
-                }`}
-              >
-                {currentSectorInfo.anomalyTier === 'core' ? '⚡ ЯДРО РОЗЛОМУ' : '☣️ ШЛЕЙФ РОЗЛОМУ'}
-                {currentAnomalyMeta ? ` • ${currentAnomalyMeta.label}` : ''}
               </span>
             )}
 
@@ -644,21 +687,39 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
               GPS: {selectedTarget.lat.toFixed(5)}° N, {selectedTarget.lng.toFixed(5)}° E
             </div>
 
-            {!selectedTarget.isFog && selectedTarget.data.biomeType === 'anomaly' && (
-              <div className="mt-2 p-2 rounded bg-[#180d14] border border-rose-600/70 text-[10.5px] space-y-1">
-                <div className="flex items-center justify-between gap-1 font-bold text-rose-200">
-                  <span>
-                    {selectedTarget.data.anomalyTier === 'core' ? '⚡ ЯДРО РОЗЛОМУ' : '☣️ ШЛЕЙФ РОЗЛОМУ'}
-                    {targetAnomalyMeta ? ` (${targetAnomalyMeta.label})` : ''}
+            {selectedTarget.data.anomalyProfile && (
+              <div
+                className={`mt-2 p-2 rounded border text-[10.5px] space-y-1 ${
+                  selectedTarget.data.anomalyTier === 'core'
+                    ? 'bg-[#1c090d] border-red-500/80'
+                    : 'bg-[#171308] border-amber-500/70'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1 font-bold">
+                  <span
+                    className={
+                      selectedTarget.data.anomalyTier === 'core' ? 'text-red-200' : 'text-amber-200'
+                    }
+                  >
+                    {selectedTarget.data.anomalyTier === 'core'
+                      ? '🔴 ЧЕРВОНИЙ ЕПІЦЕНТР'
+                      : '☁️ АНОМАЛЬНА ХМАРА'}
+                    {!selectedTarget.isFog && targetAnomalyMeta ? ` (${targetAnomalyMeta.label})` : ''}
                   </span>
-                  <span className="text-amber-300">Фон {Math.round(selectedTarget.data.radHazard * 100)}%</span>
+                  {!selectedTarget.isFog && (
+                    <span className="text-amber-300">
+                      Фон {Math.round(selectedTarget.data.radHazard * 100)}%
+                    </span>
+                  )}
                 </div>
-                <div className="text-[#9cb8a4] flex items-center justify-between">
-                  <span>Ваш активний захист до профілю:</span>
-                  <b className={targetHazardResistPercent >= 50 ? 'text-emerald-300' : 'text-amber-300'}>
-                    {targetHazardResistPercent}%
-                  </b>
-                </div>
+                {!selectedTarget.isFog && (
+                  <div className="text-[#9cb8a4] flex items-center justify-between">
+                    <span>Ваш активний захист до хмари:</span>
+                    <b className={targetHazardResistPercent >= 50 ? 'text-emerald-300' : 'text-amber-300'}>
+                      {targetHazardResistPercent}%
+                    </b>
+                  </div>
+                )}
               </div>
             )}
 

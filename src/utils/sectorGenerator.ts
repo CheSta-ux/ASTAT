@@ -136,55 +136,46 @@ export const createSectorData = (
     return { ...WATER_SECTORS[0], isCamp: false, isWaterBlocked: true };
   }
 
+  const { gx, gy } = geoToGridCell(normLat, normLng);
+
+  let baseSector: SectorDefinition;
+  if (isCoast || biome === 'coast') {
+    const idx = pickDistinctNeighborIndex(gx, gy, COASTAL_SECTORS.length, 17);
+    baseSector = { ...COASTAL_SECTORS[idx], isCamp: false, isWaterBlocked: false };
+  } else if (biome === 'mountain') {
+    const idx = pickDistinctNeighborIndex(gx, gy, MOUNTAIN_SECTORS.length, 23);
+    baseSector = { ...MOUNTAIN_SECTORS[idx], isCamp: false, isWaterBlocked: false };
+  } else if (biome === 'road') {
+    const idx = pickDistinctNeighborIndex(gx, gy, ROAD_SECTORS.length, 31);
+    baseSector = { ...ROAD_SECTORS[idx], isCamp: false, isWaterBlocked: false };
+  } else if (biome === 'forest') {
+    const idx = pickDistinctNeighborIndex(gx, gy, FOREST_SECTORS.length, 41);
+    baseSector = { ...FOREST_SECTORS[idx], isCamp: false, isWaterBlocked: false };
+  } else if (biome === 'field') {
+    const idx = pickDistinctNeighborIndex(gx, gy, FIELD_SECTORS.length, 53);
+    baseSector = { ...FIELD_SECTORS[idx], isCamp: false, isWaterBlocked: false };
+  } else {
+    const idx = pickDistinctNeighborIndex(gx, gy, URBAN_SECTORS.length, 61);
+    baseSector = { ...URBAN_SECTORS[idx], isCamp: false, isWaterBlocked: false };
+  }
+
+  // Аномальна хмара накриває реальну локацію зверху, зберігаючи її справжню назву та іконку
   if (options?.allowAnomalies !== false) {
     const anomalyHit = evaluateMacroAnomaly(normLat, normLng, options?.nowMs);
     if (anomalyHit) {
       return {
-        id: anomalyHit.id,
-        name: anomalyHit.name,
-        shortName: anomalyHit.shortName,
-        icon: 'anomaly',
-        radHazard: anomalyHit.radHazard,
-        desc: anomalyHit.desc,
-        biomeType: 'anomaly',
-        isCamp: false,
-        isWaterBlocked: false,
+        ...baseSector,
+        radHazard: Math.max(baseSector.radHazard, anomalyHit.radHazard),
         anomalyProfile: anomalyHit.profile,
         anomalyTier: anomalyHit.tier,
-        anomalyClusterId: anomalyHit.clusterId
+        anomalyClusterId: anomalyHit.clusterId,
+        anomalyCloudName: anomalyHit.name,
+        anomalyCloudDesc: anomalyHit.desc
       };
     }
   }
 
-  const { gx, gy } = geoToGridCell(normLat, normLng);
-
-  if (isCoast || biome === 'coast') {
-    const idx = pickDistinctNeighborIndex(gx, gy, COASTAL_SECTORS.length, 17);
-    return { ...COASTAL_SECTORS[idx], isCamp: false, isWaterBlocked: false };
-  }
-
-  if (biome === 'mountain') {
-    const idx = pickDistinctNeighborIndex(gx, gy, MOUNTAIN_SECTORS.length, 23);
-    return { ...MOUNTAIN_SECTORS[idx], isCamp: false, isWaterBlocked: false };
-  }
-
-  if (biome === 'road') {
-    const idx = pickDistinctNeighborIndex(gx, gy, ROAD_SECTORS.length, 31);
-    return { ...ROAD_SECTORS[idx], isCamp: false, isWaterBlocked: false };
-  }
-
-  if (biome === 'forest') {
-    const idx = pickDistinctNeighborIndex(gx, gy, FOREST_SECTORS.length, 41);
-    return { ...FOREST_SECTORS[idx], isCamp: false, isWaterBlocked: false };
-  }
-
-  if (biome === 'field') {
-    const idx = pickDistinctNeighborIndex(gx, gy, FIELD_SECTORS.length, 53);
-    return { ...FIELD_SECTORS[idx], isCamp: false, isWaterBlocked: false };
-  }
-
-  const idx = pickDistinctNeighborIndex(gx, gy, URBAN_SECTORS.length, 61);
-  return { ...URBAN_SECTORS[idx], isCamp: false, isWaterBlocked: false };
+  return baseSector;
 };
 
 export const getSectorData = (

@@ -51,6 +51,8 @@ export interface SectorDefinition {
   anomalyProfile?: AnomalyProfile;
   anomalyTier?: AnomalyZoneTier;
   anomalyClusterId?: string;
+  anomalyCloudName?: string;
+  anomalyCloudDesc?: string;
 }
 
 export interface VisibleSector {
