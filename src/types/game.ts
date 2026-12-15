@@ -2,6 +2,12 @@ export type PlayerCondition = 'comfort' | 'radiation' | 'bleeding' | 'zombified'
 
 export type Specialization = 'scout' | 'medic' | 'engineer' | 'soldier';
 
+export type AnomalyProfile = 'radiation' | 'chemical' | 'thermal' | 'gravi';
+
+export type AnomalyZoneTier = 'perimeter' | 'core';
+
+export type EquipmentSlot = 'head' | 'body' | 'eyes' | 'sensor' | 'container' | 'tool';
+
 export interface Coordinates {
   x: number;
   y: number;
@@ -15,11 +21,10 @@ export interface AggressorDetail {
   role: string;
 }
 
-// ЄДИНЕ ОГОЛОШЕННЯ PlayerStats
 export interface PlayerStats {
   name: string;
   callsign: string;
-  citizenship: string; // Назва обраної країни
+  citizenship: string;
   specialization: Specialization;
   hp: number;
   maxHp: number;
@@ -29,7 +34,7 @@ export interface PlayerStats {
   searchesLeft: number;
   conditions: PlayerCondition[];
   exploredCount: number;
-  aggressorReason?: string; // Причина дебафу "Зомбований"
+  aggressorReason?: string;
 }
 
 export interface SectorDefinition {
@@ -42,7 +47,10 @@ export interface SectorDefinition {
   isCamp?: boolean;
   rarityScore?: number;
   biomeType?: 'city' | 'water' | 'ocean' | 'nature' | 'industrial' | 'anomaly';
-  isWaterBlocked?: boolean; // Блокує піший перехід
+  isWaterBlocked?: boolean;
+  anomalyProfile?: AnomalyProfile;
+  anomalyTier?: AnomalyZoneTier;
+  anomalyClusterId?: string;
 }
 
 export interface VisibleSector {
@@ -60,19 +68,22 @@ export interface ExpeditionState {
   targetSectorData?: SectorDefinition;
   totalDuration: number;
   remaining: number;
-  endsAt?: number; // Точний час завершення маршу в мс (Date.now())
+  endsAt?: number;
   hungerCost: number;
   isMinimized: boolean;
 }
 
 export interface InventoryItem {
   id: string;
+  uid?: string;
   name: string;
   type: 'food' | 'medical_bleed' | 'medical_rad' | 'material' | 'rare' | 'junk' | 'quest' | 'clue';
   count: number;
   value: number;
   desc: string;
   imageUrl?: string;
+  durability?: number;
+  maxDurability?: number;
 }
 
 export interface RadioMessage {
@@ -82,7 +93,7 @@ export interface RadioMessage {
   text: string;
   type: 'local' | 'frequency';
   target: string;
-  createdAt?: number; // Мілісекунди створення для розрахунку 1-хвилинного TTL
+  createdAt?: number;
 }
 
 export interface NotificationState {
@@ -117,21 +128,21 @@ export type DayPhase = 'dawn' | 'day' | 'dusk' | 'night';
 export type WeatherCategory = 'clear' | 'cloudy' | 'fog' | 'rain' | 'snow' | 'storm';
 
 export interface WorldEnvironment {
-  temperature: number;       // °C
-  windSpeed: number;         // км/год
-  weatherCode: number;       // WMO weather code
+  temperature: number;
+  windSpeed: number;
+  weatherCode: number;
   weatherCategory: WeatherCategory;
-  weatherLabel: string;      // Напр. "Ясно", "Туман", "Дощ"
+  weatherLabel: string;
   isDay: boolean;
   dayPhase: DayPhase;
-  dayPhaseLabel: string;     // "Світанок", "День", "Сутінки", "Ніч"
-  localTimeStr: string;      // Локальний час у секторі, напр. "01:45"
-  sunriseStr: string;        // Час сходу сонця
-  sunsetStr: string;         // Час заходу сонця
-  isFreezing: boolean;       // temperature < 0
-  radarRadiusMeters: number; // Динамічний радіус огляду (базово 165 м)
-  speedMultiplier: number;   // Множник швидкості маршу
-  hungerMultiplier: number;  // Множник витрати ситості
+  dayPhaseLabel: string;
+  localTimeStr: string;
+  sunriseStr: string;
+  sunsetStr: string;
+  isFreezing: boolean;
+  radarRadiusMeters: number;
+  speedMultiplier: number;
+  hungerMultiplier: number;
 }
 
 export interface NearbyPlayer {

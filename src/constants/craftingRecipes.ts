@@ -89,5 +89,46 @@ export const FIELD_CRAFTING_RECIPES: CraftRecipe[] = [
       value: 20,
       desc: 'Профільтрована чиста вода. Відновлює сили та спрагу (+20% ситості).'
     }
+  },
+  {
+    id: 'craft_tactical_respirator',
+    tier: 'field',
+    title: 'Польовий респіратор-півмаска',
+    desc: 'Слот [Голова]: базовий захист дихання (+25% радіозахисту, +30% хімзахисту) для вилазок у шлейф аномалій.',
+    ingredients: [
+      { itemId: 'rag', name: 'Стерильна ганчірка', count: 2 },
+      { itemId: 'duct_tape', name: 'Армований скотч', count: 1 },
+      { itemId: 'moss_sphagnum', name: 'Болотний мох Сфагнум', count: 1 }
+    ],
+    result: {
+      id: 'tactical_respirator',
+      name: 'Тактичний респіратор',
+      type: 'material',
+      count: 1,
+      value: 15,
+      durability: 100,
+      maxDurability: 100,
+      desc: 'Фільтрувальна півмаска. Знижує ризик опромінення та отруєння в аномальних зонах.'
+    }
+  },
+  {
+    id: 'craft_lead_container',
+    tier: 'field',
+    title: 'Свинцевий контейнер ізотопів',
+    desc: 'Слот [Контейнер]: екранує випромінювання до 4 аномальних артефактів у рюкзаку та дає +10% радіозахисту.',
+    ingredients: [
+      { itemId: 'lead_plate', name: 'Свинцева пластина', count: 2 },
+      { itemId: 'duct_tape', name: 'Армований скотч', count: 1 }
+    ],
+    result: {
+      id: 'lead_container',
+      name: 'Свинцевий контейнер',
+      type: 'material',
+      count: 1,
+      value: 30,
+      durability: 100,
+      maxDurability: 100,
+      desc: 'Герметичний свинцевий тубус для безпечного транспортування радіоактивних осколків Астату.'
+    }
   }
 ];
