@@ -553,11 +553,11 @@ export function usePlayerActions({
     const isLocked100 = curRad >= 100;
     const nextRad = isLocked100 ? 100 : 0;
 
-    let updatedConditions = player.conditions
-      .filter((c) => c === 'zombified' || c === 'comfort')
-      .concat(player.conditions.includes('comfort') ? [] : ['comfort']);
+    const baseRestConditions: PlayerCondition[] = player.conditions.includes('zombified')
+      ? ['zombified', 'comfort']
+      : ['comfort'];
 
-    updatedConditions = syncRadiationCondition(updatedConditions, nextRad);
+    const updatedConditions: PlayerCondition[] = syncRadiationCondition(baseRestConditions, nextRad);
     saveRadiationLevel(userId, nextRad);
 
     const updatedPlayer: PlayerStats = {
