@@ -1,5 +1,6 @@
-import type { InventoryItem } from '../types/game';
+import type { AnomalyProfile, AnomalyZoneTier, InventoryItem } from '../types/game';
 import { supabase } from '../lib/supabase';
+import { isEquipmentItem } from '../utils/equipmentSystem';
 
 export interface LootDefinition extends InventoryItem {
   dropWeight: number;
@@ -14,7 +15,6 @@ export interface LoreClueDefinition extends InventoryItem {
 }
 
 export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
-  // 1. Об'єкт «Оріон-7» (Лабораторія)
   {
     id: 'clue_lab_pass',
     questId: 'lore_find_lab',
@@ -54,8 +54,6 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     biomes: ['factory', 'industrial', 'urban', 'ruin', 'build', 'ангар', 'підстанц', 'промзон', 'будівел', 'руїн'],
     dropChance: 0.07
   },
-
-  // 2. Тіньовий брокер кремнію (Торговець мікросхемами)
   {
     id: 'clue_chip_pricelist',
     questId: 'lore_chip_trader',
@@ -95,8 +93,6 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     biomes: ['road', 'highway', 'дорог', 'колія', 'шлях', 'перехрест', 'узбіч'],
     dropChance: 0.08
   },
-
-  // 3. Скупник аномальних фракцій (Торговець артефактами)
   {
     id: 'clue_art_sketch',
     questId: 'lore_artifact_trader',
@@ -136,8 +132,6 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     biomes: ['mountain', 'coast', 'схил', 'пагорб', 'кар\'єр', 'берег', 'кряж', 'урвищ'],
     dropChance: 0.08
   },
-
-  // 4. Природа викривлень (Аномалії)
   {
     id: 'clue_anom_diary',
     questId: 'lore_anomaly_origin',
@@ -148,8 +142,8 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     desc: 'Вологий аркуш із нотатками дослідника зони відчуження.',
     fullText:
       '«День 14. Компас у лісовому вибалку крутиться без зупинки. Камінці під ногами на секунду зависають у повітрі — тут під ґрунтом заліг розсіяний ізотоп Астату.»',
-    biomes: ['forest', 'anomaly', 'ліс', 'хащ', 'вибалок', 'болот', 'бір', 'гай'],
-    dropChance: 0.06
+    biomes: ['forest', 'anomaly', 'ліс', 'хащ', 'вибалок', 'болот', 'бір', 'гай', 'розлом', 'воронк', 'шлейф', 'епіцентр', 'ядро'],
+    dropChance: 0.09
   },
   {
     id: 'clue_anom_chart',
@@ -160,9 +154,9 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     value: 0,
     desc: 'Паперова стрічка з різкими піками гамма- та гравітаційного резонансу.',
     fullText:
-      'На полях стрічки рукою дописано: «Кожні 7.2 години період напіврозпаду Астату-211 викликає локальний сплеск енергії. Ось чому аномалії пульсують циклічно!»',
-    biomes: ['forest', 'anomaly', 'ліс', 'хащ', 'вибалок', 'болот', 'бір', 'гай'],
-    dropChance: 0.06
+      'На полях стрічки рукою дописано: «Кожні 7 годин розпад Астату-211 викликає каскадний зсув енергії. Ось чому макро-аномалії мігрують циклічно!»',
+    biomes: ['forest', 'anomaly', 'ліс', 'хащ', 'вибалок', 'болот', 'бір', 'гай', 'розлом', 'воронк', 'шлейф', 'епіцентр', 'ядро'],
+    dropChance: 0.09
   },
   {
     id: 'clue_anom_letter',
@@ -173,9 +167,9 @@ export const LORE_CLUE_ITEMS: LoreClueDefinition[] = [
     value: 0,
     desc: 'Складений учетверо лист у герметичному пакеті.',
     fullText:
-      '«Якщо не повернуся з хащів — передайте в штаб: аномалії не випадкові. Вони утворюють кільце навколо епіцентру викиду, немов захисний барʼєр...»',
-    biomes: ['forest', 'anomaly', 'ліс', 'хащ', 'вибалок', 'болот', 'бір', 'гай'],
-    dropChance: 0.06
+      '«Якщо не повернуся з хащів — передайте в штаб: аномалії не випадкові. Вони утворюють шлейф і щільне ядро навколо епіцентру викиду...»',
+    biomes: ['forest', 'anomaly', 'ліс', 'хащ', 'вибалок', 'болот', 'бір', 'гай', 'розлом', 'воронк', 'шлейф', 'епіцентр', 'ядро'],
+    dropChance: 0.09
   }
 ];
 
@@ -185,6 +179,12 @@ export const rollLoreClueDrop = (
   ownedItemIds: Set<string>
 ): LoreClueDefinition | null => {
   const ctx = `${sectorBiome} ${sectorName}`.toLowerCase();
+  const isAnomaly =
+    ctx.includes('anomaly') ||
+    ctx.includes('розлом') ||
+    ctx.includes('воронк') ||
+    ctx.includes('шлейф') ||
+    ctx.includes('ядро');
 
   const candidates = LORE_CLUE_ITEMS.filter(
     (clue) => !ownedItemIds.has(clue.id) && clue.biomes.some((b) => ctx.includes(b))
@@ -193,23 +193,54 @@ export const rollLoreClueDrop = (
   if (candidates.length === 0) return null;
 
   const picked = candidates[Math.floor(Math.random() * candidates.length)];
-  if (Math.random() > picked.dropChance) return null;
+  const effectiveChance = isAnomaly ? Math.min(0.16, picked.dropChance * 1.5) : picked.dropChance;
+  if (Math.random() > effectiveChance) return null;
 
   return picked;
 };
 
-// Аварійний пул предметів на випадок відсутності інтернету (охоплює ліс, руїни та поле)
 const EMERGENCY_FALLBACK_LOOT: LootDefinition[] = [
   { id: 'pine_branches', name: 'Сухе соснове гілля', type: 'material', count: 1, value: 0, desc: 'Хмиз для вогнища.', dropWeight: 100, category: 'nature' },
   { id: 'forest_mushrooms', name: 'Дикі гриби (Лисички)', type: 'food', count: 1, value: 18, desc: 'Їстівні лісові гриби.', dropWeight: 90, category: 'nature' },
   { id: 'wild_berries', name: 'Лісові ягоди (Чорниця та Брусниця)', type: 'food', count: 1, value: 12, desc: 'Кисло-солодкі ягоди.', dropWeight: 80, category: 'nature' },
   { id: 'scrap', name: 'Електронний брухт', type: 'material', count: 1, value: 0, desc: 'Уламки заліза та дроту.', dropWeight: 70, category: 'material' },
-  { id: 'bandage', name: 'Гемостатичний бинт', type: 'medical_bleed', count: 1, value: 20, desc: 'Зупиняє кровотечу.', dropWeight: 40, category: 'medical_bleed' }
+  { id: 'duct_tape', name: 'Армований скотч', type: 'material', count: 1, value: 0, desc: 'Незамінний для польового ремонту спорядження та крафту.', dropWeight: 48, category: 'material' },
+  { id: 'bandage', name: 'Гемостатичний бинт', type: 'medical_bleed', count: 1, value: 20, desc: 'Зупиняє кровотечу.', dropWeight: 40, category: 'medical_bleed' },
+  { id: 'radioactive_dust', name: 'Опромінений попіл Астату', type: 'rare', count: 1, value: 15, desc: 'Флуоресцентний пил із продуктів розпаду ізотопу.', dropWeight: 14, category: 'rare' },
+  { id: 'anomaly_crystal', name: 'Гравітаційний кристал "Пірит"', type: 'rare', count: 1, value: 35, desc: 'Аномальне мінеральне утворення з викривлених полів.', dropWeight: 6, category: 'rare' },
+  { id: 'astat_shard', name: 'Осколок Астату-211', type: 'rare', count: 1, value: 60, desc: 'Надважка аномальна фракція з ядра розлому.', dropWeight: 3, category: 'rare' }
+];
+
+const BUILTIN_EQUIPMENT_POOL: LootDefinition[] = [
+  { id: 'tactical_respirator', name: 'Тактичний респіратор', type: 'material', count: 1, value: 15, desc: 'Слот [Голова]: базовий фільтр дихання (-25% радіації, -30% хімії). Зношується в аномаліях.', dropWeight: 14, category: 'gear' },
+  { id: 'gas_mask', name: 'Протигаз «ПМГ»', type: 'material', count: 1, value: 35, desc: 'Слот [Голова]: армійський протигаз (-45% радіації, -50% хімії). Надійний захист у розломах.', dropWeight: 7, category: 'gear' },
+  { id: 'thermal_blanket', name: 'Термоізоляційна ковдра', type: 'material', count: 1, value: 18, desc: 'Слот [Корпус]: відбиває жар термічних розломів (-35% термо) і береже калорії в мороз.', dropWeight: 14, category: 'gear' },
+  { id: 'lead_vest', name: 'Свинцевий жилет', type: 'material', count: 1, value: 45, desc: 'Слот [Корпус]: важкий протирадіаційний жилет (-40% радіації, -20% шкоди від пасток).', dropWeight: 5, category: 'gear' },
+  { id: 'hazmat_suit', name: 'Термозахисний костюм ХМЗ', type: 'rare', count: 1, value: 70, desc: 'Слот [Корпус]: герметичний комбінезон (-45% радіо/хімії, -25% термо). Сумується з протигазом.', dropWeight: 3, category: 'gear' },
+  { id: 'ballistic_glasses', name: 'Балістичні окуляри', type: 'material', count: 1, value: 20, desc: 'Слот [Оптика]: захищають очі від уламків, кислоти та іскор (-20% шкоди пасток).', dropWeight: 12, category: 'gear' },
+  { id: 'tactical_flashlight', name: 'Тактичний ліхтар', type: 'material', count: 1, value: 18, desc: 'Слот [Сканер]: розширює нічний радар (+20м) і знижує шкоду пасток у темряві.', dropWeight: 14, category: 'gear' },
+  { id: 'dosimeter', name: 'Польовий дозиметр ДП-5В', type: 'material', count: 1, value: 30, desc: 'Слот [Сканер]: пеленгує аномалії на +60м крізь туман і знижує ризик опромінення на 15%.', dropWeight: 8, category: 'gear' },
+  { id: 'lead_container', name: 'Свинцевий контейнер', type: 'material', count: 1, value: 30, desc: 'Слот [Контейнер]: екранує випромінювання до 4 гарячих артефактів у рюкзаку.', dropWeight: 7, category: 'gear' },
+  { id: 'dry_bag', name: 'Гермомішок сталкера', type: 'material', count: 1, value: 16, desc: 'Слот [Контейнер]: ізолює 1 аномальний зразок у рюкзаку та дає +8% хімзахисту.', dropWeight: 13, category: 'gear' },
+  { id: 'tactical_knife', name: 'Тактичний ніж', type: 'material', count: 1, value: 20, desc: 'Слот [Інструмент]: дозволяє безпечніше зрізати розтяжки (-15% шансу пастки).', dropWeight: 13, category: 'gear' },
+  { id: 'entrenching_shovel', name: 'Саперна лопатка МПЛ-50', type: 'material', count: 1, value: 24, desc: 'Слот [Інструмент]: знижує ризик пасток під час розкопок схронів (-20%).', dropWeight: 10, category: 'gear' },
+  { id: 'multitool', name: 'Армійський мультитул', type: 'material', count: 1, value: 35, desc: 'Слот [Інструмент]: знижує ризик пасток на 28% і дає +10% до виходу робочих схем.', dropWeight: 6, category: 'gear' },
+  { id: 'sewing_kit', name: 'Польовий швейний набір', type: 'material', count: 1, value: 15, desc: 'Ремонтний комплект для латання костюмів ХМЗ, протигазів та гермомішків у рейді.', dropWeight: 18, category: 'material' }
 ];
 
 let dynamicLootPool: LootDefinition[] = [];
 
-// Асинхронне завантаження з Supabase
+const mergeEquipmentFallbacks = (loaded: LootDefinition[]): LootDefinition[] => {
+  const existingIds = new Set(loaded.map((i) => i.id));
+  const merged = [...loaded];
+  for (const gear of BUILTIN_EQUIPMENT_POOL) {
+    if (!existingIds.has(gear.id)) {
+      merged.push(gear);
+    }
+  }
+  return merged;
+};
+
 export const loadLootFromSupabase = async (): Promise<void> => {
   try {
     const { data, error } = await supabase
@@ -220,7 +251,7 @@ export const loadLootFromSupabase = async (): Promise<void> => {
     if (error) throw error;
 
     if (data && data.length > 0) {
-      dynamicLootPool = data
+      const fromDb: LootDefinition[] = data
         .filter((item: any) => item.type !== 'quest' && Number(item.drop_weight) > 0)
         .map((item: any) => ({
           id: item.id,
@@ -233,6 +264,7 @@ export const loadLootFromSupabase = async (): Promise<void> => {
           imageUrl: item.image_url || undefined,
           dropWeight: item.drop_weight
         }));
+      dynamicLootPool = mergeEquipmentFallbacks(fromDb);
     }
   } catch (err) {
     console.warn('Supabase недоступний, активовано аварійний лут:', err);
@@ -241,11 +273,39 @@ export const loadLootFromSupabase = async (): Promise<void> => {
 
 loadLootFromSupabase();
 
-// МАТРИЦЯ МНОЖНИКІВ ВАГИ ЛУТУ ЗА БІОМАМИ (БІОМНИЙ КОНТЕКСТ)
+const CORE_ARTIFACTS = [
+  'astat_shard',
+  'anomaly_crystal',
+  'quantum_capacitor',
+  'vortex_loop',
+  'amber_cocoon',
+  'isotope_vein',
+  'phantom_compass'
+];
+
 const getBiomeMultiplier = (itemId: string, category: string | undefined, biome: string): number => {
   const b = biome.toLowerCase();
 
-  // 1. ДОРОГИ, ПУТІВЦІ ТА УЗБІЧЧЯ
+  if (
+    b.includes('crater') ||
+    b.includes('anomaly') ||
+    b.includes('аномал') ||
+    b.includes('воронк') ||
+    b.includes('розлом') ||
+    b.includes('викривлен') ||
+    b.includes('викид') ||
+    b.includes('шлейф') ||
+    b.includes('епіцентр') ||
+    b.includes('ядро')
+  ) {
+    if ([...CORE_ARTIFACTS, 'radioactive_dust'].includes(itemId)) return 6.5;
+    if (['antirad', 'rad_pills', 'lead_plate', 'lead_container', 'dosimeter'].includes(itemId)) return 2.2;
+    if (['gas_mask', 'tactical_respirator', 'hazmat_suit', 'microchip'].includes(itemId)) return 1.6;
+    if (['scrap', 'broken_glass', 'broken_tube'].includes(itemId)) return 1.2;
+    if (category === 'nature') return 0.0;
+    return 0.08;
+  }
+
   if (
     b.includes('road') ||
     b.includes('highway') ||
@@ -259,14 +319,14 @@ const getBiomeMultiplier = (itemId: string, category: string | undefined, biome:
     if (category === 'nature' || ['pine_branches', 'pine_resin', 'birch_bark', 'wild_berries', 'forest_mushrooms', 'wheat_stalks'].includes(itemId)) {
       return 0.0;
     }
-    if (['empty_cans', 'broken_glass', 'rusty_nail', 'rag', 'old_newspaper','crushed_cigarettes', 'broken_watch'].includes(itemId)) return 2.8;
-    if (['duct_tape', 'batteries', 'copper_wire', 'scrap', 'bale_wire'].includes(itemId)) return 1.8;
-    if (['energy_bar', 'dirty_water', 'bandage', 'energy_water'].includes(itemId)) return 1.4;
+    if (['empty_cans', 'broken_glass', 'rusty_nail', 'rag', 'old_newspaper', 'crushed_cigarettes', 'broken_watch'].includes(itemId)) return 2.8;
+    if (['duct_tape', 'batteries', 'copper_wire', 'scrap', 'bale_wire', 'tactical_flashlight', 'thermal_blanket', 'tactical_knife'].includes(itemId)) return 1.8;
+    if (['energy_bar', 'dirty_water', 'bandage', 'energy_water', 'dry_bag', 'ballistic_glasses'].includes(itemId)) return 1.4;
     if (['microchip', 'ration', 'canned_meat', 'tourniquet', 'rad_pills'].includes(itemId)) return 0.5;
+    if (category === 'gear') return 0.4;
     return 0.6;
   }
 
-  // 2. ЗАВОДИ, ПІДСТАНЦІЇ, МАЙСТЕРНІ, АНГАРИ ТА ПРОМЗОНИ
   if (
     b.includes('factory') ||
     b.includes('bunker') ||
@@ -280,12 +340,12 @@ const getBiomeMultiplier = (itemId: string, category: string | undefined, biome:
   ) {
     if (category === 'nature') return 0.0;
     if (['microchip', 'copper_wire', 'batteries', 'fuse', 'lead_plate'].includes(itemId)) return 3.5;
-    if (['scrap', 'duct_tape', 'antiseptic', 'radio_station', 'encrypted_drive'].includes(itemId)) return 2.2;
+    if (['gas_mask', 'tactical_respirator', 'dosimeter', 'lead_container', 'multitool', 'lead_vest', 'hazmat_suit'].includes(itemId)) return 2.6;
+    if (['scrap', 'duct_tape', 'antiseptic', 'radio_station', 'encrypted_drive', 'ballistic_glasses', 'sewing_kit'].includes(itemId)) return 2.2;
     if (['ration', 'tourniquet', 'antirad'].includes(itemId)) return 1.4;
     return 1.0;
   }
 
-  // 3. РУЇНИ, САДИБИ, КОРПУСИ ТА ЗАБУДОВА
   if (
     b.includes('ruin') ||
     b.includes('build') ||
@@ -300,14 +360,14 @@ const getBiomeMultiplier = (itemId: string, category: string | undefined, biome:
     if (category === 'nature' || ['pine_branches', 'pine_resin', 'birch_bark', 'wild_berries', 'forest_mushrooms', 'wheat_stalks'].includes(itemId)) {
       return 0.0;
     }
-    if (['microchip', 'copper_wire', 'batteries', 'fuse', 'duct_tape', 'lead_plate', 'antiseptic'].includes(itemId)) return 2.5;
+    if (['microchip', 'copper_wire', 'batteries', 'fuse', 'duct_tape', 'lead_plate', 'antiseptic', 'sewing_kit'].includes(itemId)) return 2.5;
     if (['scrap', 'broken_glass', 'rusty_nail', 'empty_cans', 'old_newspaper', 'rag', 'child_toy', 'broken_watch', 'crushed_cigarettes', 'broken_tube'].includes(itemId)) return 2.0;
+    if (['tactical_respirator', 'gas_mask', 'tactical_flashlight', 'tactical_knife', 'entrenching_shovel', 'thermal_blanket', 'dosimeter'].includes(itemId)) return 1.7;
     if (['ration', 'canned_meat', 'energy_bar', 'bandage', 'tourniquet', 'rad_pills', 'antirad'].includes(itemId)) return 1.5;
     if (['radio_station', 'encrypted_drive'].includes(itemId)) return 1.2;
     return 1.0;
   }
 
-  // 4. ЛІСОВІ СЕКТОРИ
   if (
     b.includes('forest') ||
     b.includes('ліс') ||
@@ -322,16 +382,17 @@ const getBiomeMultiplier = (itemId: string, category: string | undefined, biome:
     if (['pine_branches', 'pine_resin', 'birch_bark', 'stout_stick'].includes(itemId)) return 4.0;
     if (['wild_berries', 'forest_mushrooms', 'spring_water'].includes(itemId)) return 3.5;
     if (['moss_sphagnum', 'toxic_mushroom', 'rusty_trap', 'shotgun_shell'].includes(itemId)) return 2.0;
+    if (['tactical_knife', 'entrenching_shovel', 'dry_bag'].includes(itemId)) return 0.7;
     if (['rag', 'empty_cans', 'broken_glass', 'rusty_nail'].includes(itemId)) return 0.8;
     if (['old_newspaper', 'dirty_water'].includes(itemId)) return 0.3;
     if (['scrap', 'bandage'].includes(itemId)) return 0.1;
     if (['energy_bar', 'canned_meat', 'ration', 'tourniquet', 'rad_pills', 'antirad'].includes(itemId)) return 0.04;
-    if (['microchip', 'batteries', 'copper_wire', 'duct_tape', 'fuse', 'lead_plate', 'antiseptic'].includes(itemId)) return 0.01;
-    if (['astat_shard', 'radio_station', 'encrypted_drive', 'anomaly_crystal'].includes(itemId)) return 0.005;
+    if (['microchip', 'batteries', 'copper_wire', 'duct_tape', 'fuse', 'lead_plate', 'antiseptic'].includes(itemId)) return 0.02;
+    if (category === 'gear') return 0.05;
+    if (CORE_ARTIFACTS.includes(itemId)) return 0.005;
     return 0.1;
   }
 
-  // 5. ПОЛЯ, ЛУКИ, РІЛЛЯ ТА КАМ'ЯНИСТІ ВИСОЧИНИ
   if (
     b.includes('field') ||
     b.includes('hills') ||
@@ -352,13 +413,13 @@ const getBiomeMultiplier = (itemId: string, category: string | undefined, biome:
     b.includes('сідловин')
   ) {
     if (['wheat_stalks', 'rosehip', 'wild_garlic', 'flint_stone', 'bale_wire'].includes(itemId)) return 3.5;
-    if (['stout_stick', 'wild_berries'].includes(itemId)) return 1.5;
+    if (['stout_stick', 'wild_berries', 'entrenching_shovel'].includes(itemId)) return 1.5;
     if (['rusty_nail', 'empty_cans', 'broken_glass', 'scrap'].includes(itemId)) return 1.2;
     if (['microchip', 'batteries', 'copper_wire', 'fuse'].includes(itemId)) return 0.03;
+    if (category === 'gear') return 0.15;
     return 0.3;
   }
 
-  // 6. БЕРЕГОВА СМУГА, ЗАПЛАВИ ТА ЗАБОЛОЧЕНІ НИЗИНИ
   if (
     b.includes('swamp') ||
     b.includes('water') ||
@@ -371,64 +432,113 @@ const getBiomeMultiplier = (itemId: string, category: string | undefined, biome:
     b.includes('болот')
   ) {
     if (['moss_sphagnum', 'dirty_water', 'toxic_mushroom', 'plastic_bobber'].includes(itemId)) return 3.5;
+    if (['dry_bag', 'tactical_respirator'].includes(itemId)) return 1.6;
     if (['empty_cans', 'broken_glass', 'rag', 'bale_wire'].includes(itemId)) return 1.2;
     if (['microchip', 'batteries', 'pine_resin'].includes(itemId)) return 0.02;
+    if (category === 'gear') return 0.12;
     return 0.4;
-  }
-
-  // 7. АНОМАЛЬНІ СЕКТОРИ
-  if (
-    b.includes('crater') ||
-    b.includes('anomaly') ||
-    b.includes('аномал') ||
-    b.includes('воронк') ||
-    b.includes('розлом') ||
-    b.includes('викривлен') ||
-    b.includes('викид')
-  ) {
-    if (['astat_shard', 'anomaly_crystal', 'radioactive_dust', 'quantum_capacitor','vortex_loop', 'amber_cocoon', 'isotope_vein', 'phantom_compass'].includes(itemId)) return 6.0;
-    if (['scrap', 'broken_glass'].includes(itemId)) return 1.5;
-    return 0.1;
   }
 
   return 1.0;
 };
 
-// Контекстний пошук предметів відповідно до місцевості
+const getAnomalySignatureMultiplier = (
+  itemId: string,
+  itemType: InventoryItem['type'],
+  options?: {
+    anomalyTier?: AnomalyZoneTier;
+    anomalyProfile?: AnomalyProfile;
+    artifactBoost?: number;
+  }
+): number => {
+  if (!options) return 1.0;
+  let mult = 1.0;
+
+  if (options.artifactBoost && options.artifactBoost > 1 && itemType === 'rare') {
+    mult *= options.artifactBoost;
+  }
+
+  if (options.anomalyTier === 'core') {
+    if (CORE_ARTIFACTS.includes(itemId)) {
+      mult *= 2.5;
+    } else if (itemType === 'junk') {
+      mult *= 0.25;
+    }
+  }
+
+  if (options.anomalyProfile === 'radiation' && ['astat_shard', 'radioactive_dust', 'quantum_capacitor'].includes(itemId)) {
+    mult *= 2.0;
+  } else if (options.anomalyProfile === 'chemical' && ['amber_cocoon', 'antirad', 'gas_mask'].includes(itemId)) {
+    mult *= 2.2;
+  } else if (options.anomalyProfile === 'thermal' && ['isotope_vein', 'lead_plate', 'thermal_blanket'].includes(itemId)) {
+    mult *= 2.2;
+  } else if (options.anomalyProfile === 'gravi' && ['vortex_loop', 'phantom_compass', 'anomaly_crystal'].includes(itemId)) {
+    mult *= 2.2;
+  }
+
+  return mult;
+};
+
 export const getRandomLoot = (
   sectorBiome: string = 'forest',
   sectorName: string = '',
-  preferredIds?: string[]
+  preferredIds?: string[],
+  options?: {
+    anomalyTier?: AnomalyZoneTier;
+    anomalyProfile?: AnomalyProfile;
+    artifactBoost?: number;
+  }
 ): InventoryItem => {
-  const pool = dynamicLootPool.length > 0 ? dynamicLootPool : EMERGENCY_FALLBACK_LOOT;
+  const basePool =
+    dynamicLootPool.length > 0
+      ? dynamicLootPool
+      : mergeEquipmentFallbacks(EMERGENCY_FALLBACK_LOOT);
   const context = `${sectorBiome} ${sectorName}`.toLowerCase();
 
-  const weightedPool = pool
+  const weightedPool = basePool
     .map((item) => {
       const mult = getBiomeMultiplier(item.id, item.category, context);
       const preferenceBoost = preferredIds?.includes(item.id) ? 3.0 : 1.0;
+      const anomalyBoost = getAnomalySignatureMultiplier(item.id, item.type, options);
       return {
         item,
-        effectiveWeight: Math.max(0, item.dropWeight * mult * preferenceBoost)
+        effectiveWeight: Math.max(0, item.dropWeight * mult * preferenceBoost * anomalyBoost)
       };
     })
     .filter((entry) => entry.effectiveWeight > 0);
 
-  const activePool = weightedPool.length > 0 ? weightedPool : pool.map((i) => ({ item: i, effectiveWeight: 1 }));
+  const activePool =
+    weightedPool.length > 0
+      ? weightedPool
+      : basePool.map((i) => ({ item: i, effectiveWeight: 1 }));
   const totalWeight = activePool.reduce((sum, entry) => sum + entry.effectiveWeight, 0);
 
   let randomVal = Math.random() * totalWeight;
+  let picked = activePool[0].item;
 
   for (const entry of activePool) {
     randomVal -= entry.effectiveWeight;
     if (randomVal <= 0) {
-      const { dropWeight: _, category: __, ...inventoryItem } = entry.item;
-      return { ...inventoryItem, count: 1 };
+      picked = entry.item;
+      break;
     }
   }
 
-  const { dropWeight: _, category: __, ...fallbackItem } = activePool[0].item;
-  return { ...fallbackItem, count: 1 };
+  const result: InventoryItem = {
+    id: picked.id,
+    name: picked.name,
+    type: picked.type,
+    count: 1,
+    value: picked.value,
+    desc: picked.desc,
+    imageUrl: picked.imageUrl
+  };
+
+  if (isEquipmentItem(result.id)) {
+    result.durability = 100;
+    result.maxDurability = 100;
+  }
+  return result;
 };
 
 export const INITIAL_AWAKENING_INVENTORY: InventoryItem[] = [

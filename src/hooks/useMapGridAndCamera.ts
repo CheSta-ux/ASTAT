@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import type {
   Coordinates,
   ExpeditionState,
+  InventoryItem,
   PlayerStats,
   WorldEnvironment
 } from '../types/game';
@@ -11,6 +12,8 @@ import {
   calculateRealisticTravelTime,
   parseSectorKey
 } from '../utils/coordinates';
+import { getAnomalyCycleInfo } from '../utils/anomalyEngine';
+import { computeActiveLoadout } from '../utils/equipmentSystem';
 import { createSectorData } from '../utils/sectorGenerator';
 import {
   getSectorSearchStatus,
@@ -33,6 +36,7 @@ interface UseMapGridAndCameraProps {
   coords: Coordinates;
   campCoords: Coordinates | null;
   player: PlayerStats;
+  inventory?: InventoryItem[];
   expedition: ExpeditionState | null;
   selectedTarget: TargetSelection | null;
   sectorSearches: Record<string, SectorSearchRecord>;
@@ -45,6 +49,7 @@ export function useMapGridAndCamera({
   coords,
   campCoords,
   player,
+  inventory = [],
   expedition,
   selectedTarget,
   sectorSearches,
@@ -109,9 +114,13 @@ export function useMapGridAndCamera({
   const startPanRef = useRef({ x: 0, y: 0 });
   const hasMovedRef = useRef(false);
 
-  // Розумний таймер кулдаунів: щосекунди тікає лише коли поточний або обраний сектор реально виснажений
+  // Розумний таймер кулдаунів і 7-годинного циклу макро-аномалій
   const [currentTime, setCurrentTime] = useState(Date.now());
+  const anomalyCycle = useMemo(() => getAnomalyCycleInfo(currentTime), [currentTime]);
+  const loadout = useMemo(() => computeActiveLoadout(inventory), [inventory]);
+
   const needsFastCooldownTick = useMemo(() => {
+    if (anomalyCycle.remainingMs < 3600 * 1000) return true;
     const cur = getSectorSearchStatus(coords.lat, coords.lng, sectorSearches);
     if (cur.isDepleted) return true;
     if (selectedTarget) {
@@ -119,14 +128,13 @@ export function useMapGridAndCamera({
       if (sel.isDepleted) return true;
     }
     return false;
-  }, [coords.lat, coords.lng, selectedTarget?.lat, selectedTarget?.lng, sectorSearches]);
+  }, [coords.lat, coords.lng, selectedTarget?.lat, selectedTarget?.lng, sectorSearches, anomalyCycle.remainingMs]);
 
   useEffect(() => {
-    if (Object.keys(sectorSearches).length === 0) return;
-    const intervalMs = needsFastCooldownTick ? 1000 : 15000;
+    const intervalMs = needsFastCooldownTick ? 1000 : 20000;
     const timer = setInterval(() => setCurrentTime(Date.now()), intervalMs);
     return () => clearInterval(timer);
-  }, [needsFastCooldownTick, sectorSearches]);
+  }, [needsFastCooldownTick]);
 
   // Плавний прогрес (0..1) лише для маркера маршруту без перерахунку сітки секторів
   const [smoothTransitRatio, setSmoothTransitRatio] = useState(0);
@@ -282,6 +290,7 @@ export function useMapGridAndCamera({
 
   const isAtCamp = !expedition && distanceToCampMeters !== null && distanceToCampMeters < 50;
   const liveRadarRadius = environment?.radarRadiusMeters ?? 165;
+  const pelengBonusMeters = loadout.anomalyDetectRangeBonus;
 
   const effectiveSpeedKmh = useMemo(() => {
     let speed = 9.0;
@@ -293,7 +302,6 @@ export function useMapGridAndCamera({
 
   const relocateCampCost = player.specialization === 'engineer' ? 50 : 100;
 
-  // Економний буфер підвантаження тайлів (96px замість 300px) + балансування між 3 піддоменами
   const visibleTiles = useMemo(() => {
     const halfW = containerSize.width / 2;
     const halfH = containerSize.height / 2;
@@ -354,7 +362,6 @@ export function useMapGridAndCamera({
       }
     }
 
-    // Центр поточного вікна сітки у градусах для відсікання далеких історичних секторів (> ~2.2 км)
     const centerGeo = offsetGeoBySectors(gridOrigin.lat, gridOrigin.lng, cameraGridCenter.gx, cameraGridCenter.gy);
 
     for (let i = 0; i < exploredSectors.length; i++) {
@@ -449,7 +456,7 @@ export function useMapGridAndCamera({
     };
   }, [sectorList, coords.lat, coords.lng, exploredSet]);
 
-  // ЕТАП 1: Важка геометрія та метадані секторів (НЕ перераховується при кожному пікселі свайпу або кроці маркера!)
+  // ЕТАП 1: Важка геометрія, макро-аномалії та пеленг дозиметром/детектором «Ведмідь»
   const isMarching = Boolean(expedition);
   const baseSectors = useMemo(() => {
     return sectorList.map((sec) => {
@@ -460,14 +467,30 @@ export function useMapGridAndCamera({
       const isCampSector = distFromCamp < 45;
       const isCurrentPlayerPos = !isMarching && distFromPlayer < 45;
 
-      const isLiveRadar = distFromPlayer <= liveRadarRadius;
-      const isEverExplored = exploredSet.has(sec.key) || isCurrentPlayerPos || isCampSector;
-      const isFog = !isLiveRadar && !isEverExplored;
-
       const rawClass =
         terrainCacheRef.current[sec.key] || radarMap[sec.key] || getCachedSectorTerrain(sec.lat, sec.lng);
       const isActuallyDeepWater = Boolean(rawClass?.isWater && rawClass?.biome === 'water' && !rawClass?.isCoast);
       const isBlockedWater = isActuallyDeepWater && !isCurrentPlayerPos && !isCampSector && distFromPlayer > 200;
+
+      const sectorData = createSectorData(
+        sec.lat,
+        sec.lng,
+        isBlockedWater,
+        false,
+        isCampSector,
+        isBlockedWater ? 'water' : rawClass?.biome,
+        { nowMs: currentTime }
+      );
+
+      const isLiveRadar = distFromPlayer <= liveRadarRadius;
+      const isEverExplored = exploredSet.has(sec.key) || isCurrentPlayerPos || isCampSector;
+      const isPelengAnomaly =
+        sectorData.biomeType === 'anomaly' &&
+        pelengBonusMeters > 0 &&
+        distFromPlayer <= liveRadarRadius + pelengBonusMeters;
+
+      const isFog = !isLiveRadar && !isEverExplored && !isPelengAnomaly;
+      const isPelengOnly = isPelengAnomaly && !isLiveRadar && !isEverExplored;
 
       const searchState = isFog
         ? { searchesLeft: 4, cooldownRemainingMs: 0, isDepleted: false }
@@ -480,25 +503,17 @@ export function useMapGridAndCamera({
 
       const secWorld = latLngToWorldPixel(sec.lat, sec.lng, zoom);
 
-      const sectorData = createSectorData(
-        sec.lat,
-        sec.lng,
-        isBlockedWater,
-        false,
-        isCampSector,
-        isBlockedWater ? 'water' : rawClass?.biome
-      );
-
       return {
         ...sec,
         worldX: secWorld.x,
         worldY: secWorld.y,
         data: sectorData,
         isBlockedWater,
-        isScanning: !rawClass && !attemptedTerrainKeysRef.current.has(sec.key),
+        isScanning: !rawClass && !attemptedTerrainKeysRef.current.has(sec.key) && sectorData.biomeType !== 'anomaly',
         searchState,
         isLiveRadar,
         isEverExplored,
+        isPelengOnly,
         isFog,
         isExpeditionDestination,
         isCurrent: isCurrentPlayerPos,
@@ -516,13 +531,15 @@ export function useMapGridAndCamera({
     radarMap,
     sectorSearches,
     currentTime,
+    anomalyCycle.cycleId,
     expeditionTargetCoords?.lat,
     expeditionTargetCoords?.lng,
     liveRadarRadius,
+    pelengBonusMeters,
     zoom
   ]);
 
-  // ЕТАП 2: Миттєва проєкція світових пікселів на екран під час свайпу (лише додавання/віднімання)
+  // ЕТАП 2: Миттєва проєкція світових пікселів на екран під час свайпу
   const visibleSectors = useMemo(() => {
     const halfW = containerSize.width / 2;
     const halfH = containerSize.height / 2;
@@ -539,8 +556,10 @@ export function useMapGridAndCamera({
     if (curSec && !isAtCamp) return curSec.data;
     const currentSectorKey = `${coords.lat.toFixed(5)}-${coords.lng.toFixed(5)}`;
     const curClass = terrainCacheRef.current[currentSectorKey] || radarMap[currentSectorKey];
-    return createSectorData(coords.lat, coords.lng, false, false, isAtCamp, curClass?.biome);
-  }, [coords.lat, coords.lng, isAtCamp, baseSectors, radarMap]);
+    return createSectorData(coords.lat, coords.lng, false, false, isAtCamp, curClass?.biome, {
+      nowMs: currentTime
+    });
+  }, [coords.lat, coords.lng, isAtCamp, baseSectors, radarMap, currentTime]);
 
   const currentSearchStatus = useMemo(
     () => getSectorSearchStatus(coords.lat, coords.lng, sectorSearches, currentTime),
@@ -595,7 +614,9 @@ export function useMapGridAndCamera({
       ) < 45
         ? selectedTarget.data
         : null) ||
-      createSectorData(expeditionTargetCoords.lat, expeditionTargetCoords.lng, false, false, false);
+      createSectorData(expeditionTargetCoords.lat, expeditionTargetCoords.lng, false, false, false, undefined, {
+        nowMs: currentTime
+      });
 
     return {
       destData,
@@ -605,7 +626,7 @@ export function useMapGridAndCamera({
       percent,
       remainingSec: expedition.remaining
     };
-  }, [expedition, expeditionTargetCoords, coords.lat, coords.lng, smoothTransitRatio, baseSectors, selectedTarget]);
+  }, [expedition, expeditionTargetCoords, coords.lat, coords.lng, smoothTransitRatio, baseSectors, selectedTarget, currentTime]);
 
   const schedulePanUpdate = (nextX: number, nextY: number) => {
     pendingPanRef.current = { x: nextX, y: nextY };
@@ -736,13 +757,20 @@ export function useMapGridAndCamera({
     const isCamp = campCoords
       ? calculateHaversineDistanceMeters(sLat, sLng, campCoords.lat, campCoords.lng) < 45
       : false;
-    const isFog = !exploredSet.has(sKey) && dist > liveRadarRadius && !isCamp;
     const rawClass = terrainCacheRef.current[sKey] || radarMap[sKey];
+    const targetSectorData = createSectorData(sLat, sLng, false, false, isCamp, rawClass?.biome, {
+      nowMs: currentTime
+    });
+    const isPelengTarget =
+      targetSectorData.biomeType === 'anomaly' &&
+      pelengBonusMeters > 0 &&
+      dist <= liveRadarRadius + pelengBonusMeters;
+    const isFog = !exploredSet.has(sKey) && dist > liveRadarRadius && !isCamp && !isPelengTarget;
 
     return {
       lat: sLat,
       lng: sLng,
-      data: createSectorData(sLat, sLng, false, false, isCamp, rawClass?.biome),
+      data: targetSectorData,
       dist,
       isFog
     };
@@ -761,6 +789,9 @@ export function useMapGridAndCamera({
     distanceToCampMeters,
     isAtCamp,
     liveRadarRadius,
+    pelengBonusMeters,
+    anomalyCycle,
+    loadout,
     effectiveSpeedKmh,
     relocateCampCost,
     visibleTiles,

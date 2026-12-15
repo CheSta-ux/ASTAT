@@ -12,9 +12,12 @@ import {
   TreePine,
   Wheat,
   Zap,
+  Flame,
+  Biohazard,
+  Radiation,
   Mountain
 } from 'lucide-react';
-import type { SectorDefinition } from '../../types/game';
+import type { AnomalyProfile, AnomalyZoneTier, SectorDefinition } from '../../types/game';
 
 export interface TargetSelection {
   lat: number;
@@ -26,10 +29,29 @@ export interface TargetSelection {
 
 export const FOG_OVERFLOW = 48;
 
-export const SectorTacticalIcon: React.FC<{ icon: string; className?: string }> = ({
-  icon,
-  className = 'w-5 h-5'
-}) => {
+export const SectorTacticalIcon: React.FC<{
+  icon: string;
+  className?: string;
+  anomalyProfile?: AnomalyProfile;
+  anomalyTier?: AnomalyZoneTier;
+}> = ({ icon, className = 'w-5 h-5', anomalyProfile, anomalyTier }) => {
+  if (icon === 'anomaly') {
+    const pulse = anomalyTier === 'core' ? 'animate-pulse' : '';
+    if (anomalyProfile === 'chemical') {
+      return <Biohazard className={`${className} text-lime-400 ${pulse}`} />;
+    }
+    if (anomalyProfile === 'thermal') {
+      return <Flame className={`${className} text-orange-400 ${pulse}`} />;
+    }
+    if (anomalyProfile === 'gravi') {
+      return <Zap className={`${className} text-purple-400 ${pulse}`} />;
+    }
+    if (anomalyProfile === 'radiation') {
+      return <Radiation className={`${className} text-rose-400 ${pulse}`} />;
+    }
+    return <Zap className={`${className} text-rose-400 animate-pulse`} />;
+  }
+
   switch (icon) {
     case 'camp':
       return <Tent className={`${className} text-emerald-400`} />;
@@ -51,8 +73,6 @@ export const SectorTacticalIcon: React.FC<{ icon: string; className?: string }> 
       return <TreePine className={`${className} text-emerald-400`} />;
     case 'field':
       return <Wheat className={`${className} text-yellow-400`} />;
-    case 'anomaly':
-      return <Zap className={`${className} text-rose-400 animate-pulse`} />;
     case 'mountain':
       return <Mountain className={`${className} text-stone-300`} />;
     default:

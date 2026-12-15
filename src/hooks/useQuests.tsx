@@ -9,6 +9,7 @@ import type {
 import { GAME_QUESTS } from '../constants/quests';
 import { LORE_CLUE_ITEMS } from '../constants/lootDictionary';
 import { calculateHaversineDistanceMeters } from '../utils/coordinates';
+import { addItemsToInventory } from '../utils/equipmentSystem';
 import { supabase } from '../lib/supabase';
 import type { NotifyFn } from './useNotifications';
 import type { AcquiredLootPayload } from '../components/LootAcquiredPopup';
@@ -297,15 +298,7 @@ export function useQuests({
 
       if (dist <= 55) {
         const bonusItems = def.reward.items || [];
-        const nextInventory = [...inventory];
-        for (const item of bonusItems) {
-          const idx = nextInventory.findIndex((i) => i.id === item.id);
-          if (idx >= 0) {
-            nextInventory[idx] = { ...nextInventory[idx], count: nextInventory[idx].count + item.count };
-          } else {
-            nextInventory.push({ ...item });
-          }
-        }
+        const nextInventory = addItemsToInventory(inventory, bonusItems);
 
         const nextQuests: PlayerQuestsMap = {
           ...currentMap,
@@ -366,15 +359,7 @@ export function useQuests({
       // Для навчальних квестів предмети видаються одразу; для глобальних (лор) предмети видаються після прибуття на координати!
       const immediateItems = def.category === 'lore' ? [] : def.reward.items || [];
 
-      const nextInventory = [...inventory];
-      for (const item of immediateItems) {
-        const idx = nextInventory.findIndex((i) => i.id === item.id);
-        if (idx >= 0) {
-          nextInventory[idx] = { ...nextInventory[idx], count: nextInventory[idx].count + item.count };
-        } else {
-          nextInventory.push({ ...item });
-        }
-      }
+      const nextInventory = addItemsToInventory(inventory, immediateItems);
 
       const nextPlayer: PlayerStats = {
         ...player,

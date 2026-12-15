@@ -1,4 +1,4 @@
-import type { Specialization } from '../types/game';
+import type { AnomalyProfile, Specialization } from '../types/game';
 
 export type SearchEventBiome = 'forest' | 'road' | 'urban' | 'industrial' | 'field' | 'coast' | 'mountain' | 'anomaly';
 
@@ -23,6 +23,7 @@ export interface SearchEventChoice {
 export interface SearchEventScenario {
   id: string;
   biome: SearchEventBiome;
+  anomalyProfile?: AnomalyProfile;
   title: string;
   situation: string;
   choices: SearchEventChoice[];
@@ -382,6 +383,231 @@ export const SEARCH_EVENT_SCENARIOS: SearchEventScenario[] = [
         trapNarrative: ''
       }
     ]
+  },
+
+  // ================= 7. МАКРО-АНОМАЛІЇ АСТАТУ-211 (4 ПРОФІЛІ ЗАГРОЗ) =================
+  {
+    id: 'anomaly_isotope_crater',
+    biome: 'anomaly',
+    anomalyProfile: 'radiation',
+    title: 'Флуоресцентна тріщина ізотопного розлому',
+    situation:
+      'Земля вкрита склоподібною сірою кіркою, з глибини розлому пробивається холодне смарагдове сяйво Астату-211. Лічильник Гейгера захлинається від тріску.',
+    choices: [
+      {
+        id: 'isotope_edge_scrape',
+        label: 'Зібрати зразки попелу з зовнішньої кромки',
+        sublabel: 'Не спускатися в жерло • Помірний радіофон',
+        riskLevel: 'low',
+        lootChance: 0.74,
+        bonusChipChance: 0.2,
+        trapChance: 0.08,
+        trapDamage: 12,
+        radChance: 0.38,
+        preferredLootIds: ['radioactive_dust', 'lead_plate', 'antirad', 'anomaly_crystal'],
+        successNarrative: 'Ви швидко зчистили кристалізований наліт із краю воронки й відступили з пікової зони.',
+        emptyNarrative: 'Зовнішній край розлому виявився випаленим до чистого базальту.',
+        trapNarrative: 'Крихка склоподібна кірка провалилася під ногою, посікши гомілку гострим шлаком!'
+      },
+      {
+        id: 'isotope_core_extract',
+        label: 'Пробитися до епіцентру за осколком Астату',
+        sublabel: 'Максимальний шанс артефакту • Критична радіація',
+        riskLevel: 'high',
+        lootChance: 0.92,
+        bonusChipChance: 0.4,
+        trapChance: 0.34,
+        trapDamage: 22,
+        radChance: 0.72,
+        preferredLootIds: ['astat_shard', 'quantum_capacitor', 'radioactive_dust', 'anomaly_crystal', 'lead_container'],
+        successNarrative: 'Крізь гамма-марево ви вихопили з тріщини важку пульсуючу фракцію ізотопу!',
+        emptyNarrative: 'Ізотопний викид уже розсіявся — у глибині тріщини залишився лише розплавлений пісок.',
+        trapNarrative: 'Різкий іонізаційний спалах засліпив очі, а гострі уламки породи розсікли руки!'
+      },
+      {
+        id: 'engineer_lead_shield',
+        label: 'Екранувати промінь і вилучити ізотоп кліщами',
+        sublabel: 'Навичка Техніка • Знижений фон + високий вихід',
+        riskLevel: 'class',
+        requiredSpec: 'engineer',
+        lootChance: 0.95,
+        bonusChipChance: 0.45,
+        trapChance: 0.0,
+        trapDamage: 0,
+        radChance: 0.2,
+        preferredLootIds: ['astat_shard', 'quantum_capacitor', 'lead_container', 'dosimeter'],
+        successNarrative: 'Ви прикрилися уламком свинцевого кожуха й професійно підчепили чистий зразок Астату.',
+        emptyNarrative: 'Спектральний замір показав нульову концентрацію активного ядра в цій точці.',
+        trapNarrative: ''
+      }
+    ]
+  },
+  {
+    id: 'anomaly_chemical_pocket',
+    biome: 'anomaly',
+    anomalyProfile: 'chemical',
+    title: 'Кислотна лійка токсичного викиду',
+    situation:
+      'У низині клубочиться густий жовто-зелений туман, що розʼїдає кору дерев. На дні серед білої соляної піни виблискують застиглі бурштинові згустки.',
+    choices: [
+      {
+        id: 'chem_windward_pick',
+        label: 'Підійти з навітряного боку із затримкою дихання',
+        sublabel: 'Короткий контакт • Помірний ризик отруєння',
+        riskLevel: 'low',
+        lootChance: 0.72,
+        trapChance: 0.07,
+        trapDamage: 12,
+        radChance: 0.34,
+        preferredLootIds: ['amber_cocoon', 'moss_sphagnum', 'antiseptic', 'rad_pills'],
+        successNarrative: 'Спіймавши порив вітру, ви вихопили вцілілу знахідку з краю кислотної калюжі.',
+        emptyNarrative: 'Їдкий наліт повністю розчинив усе, що лежало біля краю.',
+        trapNarrative: 'Бризки їдкого конденсату потрапили на шкіру, спричинивши хімічний опік!'
+      },
+      {
+        id: 'chem_deep_wade',
+        label: 'Увійти в густий кислотний серпанок до центру',
+        sublabel: 'Шанс рідкісного кокона • Агресивне середовище',
+        riskLevel: 'high',
+        lootChance: 0.9,
+        bonusChipChance: 0.32,
+        trapChance: 0.32,
+        trapDamage: 20,
+        radChance: 0.65,
+        preferredLootIds: ['amber_cocoon', 'astat_shard', 'antirad', 'gas_mask', 'hazmat_suit'],
+        successNarrative: 'Фільтри зашипіли від навантаження, проте ви дістали з кислотної лійки цілий артефакт!',
+        emptyNarrative: 'На дні виявилися лише поїдені корозією уламки металу.',
+        trapNarrative: 'Кислотна кірка просіла — їдкий розчин пропалив тканину й поранив ноги!'
+      },
+      {
+        id: 'medic_neutralize_vapor',
+        label: 'Нейтралізувати випари антисептичним розчином',
+        sublabel: 'Навичка Медика • Без травм +6 HP',
+        riskLevel: 'class',
+        requiredSpec: 'medic',
+        lootChance: 0.93,
+        bonusChipChance: 0.3,
+        trapChance: 0.0,
+        trapDamage: 0,
+        radChance: 0.15,
+        healBonus: 6,
+        preferredLootIds: ['amber_cocoon', 'antirad', 'gas_mask', 'rad_pills'],
+        successNarrative: 'Ви захистили слизові оболонки, безпечно вилучили зразок і обробили старі опіки.',
+        emptyNarrative: 'Реактиви показали відсутність стабільних органічних фракцій у цій кишені.',
+        trapNarrative: ''
+      }
+    ]
+  },
+  {
+    id: 'anomaly_thermal_rift',
+    biome: 'anomaly',
+    anomalyProfile: 'thermal',
+    title: 'Розпечене жерло термічного розлому',
+    situation:
+      'Крізь базальтові розколини вириваються хвилі сухого жару. На стінках тріщин видно яскраві прожилки розплавлених ізотопних мінералів.',
+    choices: [
+      {
+        id: 'thermal_cool_crust',
+        label: 'Оглянути охололі викиди шлаку по периметру',
+        sublabel: 'Дистанційний збір • Низький ризик опіку',
+        riskLevel: 'low',
+        lootChance: 0.73,
+        trapChance: 0.08,
+        trapDamage: 12,
+        radChance: 0.32,
+        preferredLootIds: ['isotope_vein', 'lead_plate', 'flint_stone', 'scrap'],
+        successNarrative: 'Серед застиглої породи ви знайшли щільний мінеральний фрагмент із тепловим ядром.',
+        emptyNarrative: 'Охололий шлак розсипався в сірий попіл при першому дотику.',
+        trapNarrative: 'З-під кірки раптово вирвався струмінь перегрітої пари!'
+      },
+      {
+        id: 'thermal_pry_vein',
+        label: 'Відколоти живу ізотопну жилу з гарячої тріщини',
+        sublabel: 'Високий шанс артефакту • Ризик теплового удару',
+        riskLevel: 'high',
+        lootChance: 0.91,
+        bonusChipChance: 0.35,
+        trapChance: 0.36,
+        trapDamage: 22,
+        radChance: 0.58,
+        preferredLootIds: ['isotope_vein', 'astat_shard', 'thermal_blanket', 'quantum_capacitor'],
+        successNarrative: 'Попри нестерпний жар, вам вдалося відколоти масивну флуоресцентну жилу!',
+        emptyNarrative: 'Жар змусив відступити перш ніж порода піддалася.',
+        trapNarrative: 'Конвекційний викид полумʼя та гострого шлаку обпік руки й обличчя!'
+      },
+      {
+        id: 'soldier_heat_dash',
+        label: 'Ривок у проміжку між тепловими імпульсами',
+        sublabel: 'Навичка Штурмовика • Чіткий таймінг без опіків',
+        riskLevel: 'class',
+        requiredSpec: 'soldier',
+        lootChance: 0.92,
+        bonusChipChance: 0.32,
+        trapChance: 0.0,
+        trapDamage: 0,
+        radChance: 0.18,
+        preferredLootIds: ['isotope_vein', 'astat_shard', 'lead_vest', 'thermal_blanket'],
+        successNarrative: 'Ви вирахували паузу між викидами жару й одним рухом вибили кристал із породи.',
+        emptyNarrative: 'Усередині розколини залишилися лише оплавлені гільзи та каміння.',
+        trapNarrative: ''
+      }
+    ]
+  },
+  {
+    id: 'anomaly_gravi_vortex',
+    biome: 'anomaly',
+    anomalyProfile: 'gravi',
+    title: 'Епіцентр граві-електровихору',
+    situation:
+      'Повітря дзвенить від статики: уламки бетону, мідні дроти та каміння повільно обертаються на висоті грудей, прошиті синіми електродугами.',
+    choices: [
+      {
+        id: 'gravi_bolt_test',
+        label: 'Кинути залізяку для розрядки й перевірити край поля',
+        sublabel: 'Класична перевірка вектора • Малий ризик',
+        riskLevel: 'low',
+        lootChance: 0.74,
+        bonusChipChance: 0.25,
+        trapChance: 0.08,
+        trapDamage: 12,
+        radChance: 0.35,
+        preferredLootIds: ['vortex_loop', 'anomaly_crystal', 'copper_wire', 'batteries'],
+        successNarrative: 'Після розряду дуги на межу лійки викинуло намагнічений аномальний зразок.',
+        emptyNarrative: 'Гравітаційна хвиля відкинула залізяку, не виявивши стабільних ядер.',
+        trapNarrative: 'Відбитий граві-імпульсом гострий уламок металу чиркнув по плечу!'
+      },
+      {
+        id: 'gravi_reach_center',
+        label: 'Перехопити завислий артефакт з орбіти вихору',
+        sublabel: 'Найвищий шанс петель і компасів • Високий ризик',
+        riskLevel: 'high',
+        lootChance: 0.92,
+        bonusChipChance: 0.45,
+        trapChance: 0.36,
+        trapDamage: 22,
+        radChance: 0.62,
+        preferredLootIds: ['vortex_loop', 'phantom_compass', 'anomaly_crystal', 'quantum_capacitor', 'astat_shard'],
+        successNarrative: 'Ви вихопили з невагомості пульсуючий артефакт за мить до схлопування дуги!',
+        emptyNarrative: 'Вихор стиснувся й розтрощив знахідку на пил просто перед вами.',
+        trapNarrative: 'Гравітаційний удар збив вас із ніг одночасно з високовольтним розрядом!'
+      },
+      {
+        id: 'scout_vector_slip',
+        label: 'Пройти по «мертвій лінії» між векторами тяжіння',
+        sublabel: 'Навичка Розвідника • Безпечний вихід з артефактом',
+        riskLevel: 'class',
+        requiredSpec: 'scout',
+        lootChance: 0.95,
+        bonusChipChance: 0.42,
+        trapChance: 0.0,
+        trapDamage: 0,
+        radChance: 0.16,
+        preferredLootIds: ['phantom_compass', 'vortex_loop', 'anomaly_crystal', 'astat_shard'],
+        successNarrative: 'Читаючи тремтіння трави й пилу, ви пройшли крізь вихор без єдиного розряду.',
+        emptyNarrative: 'Поле виявилося порожнім — попередній викид ще не сформував кристал.',
+        trapNarrative: ''
+      }
+    ]
   }
 ];
 
@@ -389,13 +615,25 @@ export const getSearchEventForBiome = (
   biome: string,
   sectorName: string,
   spec: Specialization,
-  excludeScenarioId?: string
+  excludeScenarioId?: string,
+  anomalyProfile?: AnomalyProfile
 ): SearchEventScenario => {
   const ctx = `${biome} ${sectorName}`.toLowerCase();
 
   let normalizedBiome: SearchEventBiome = 'forest';
-  if (ctx.includes('anomaly') || ctx.includes('crater') || ctx.includes('аномал') || ctx.includes('воронк')) {
-    normalizedBiome = 'industrial';
+  if (
+    anomalyProfile ||
+    ctx.includes('anomaly') ||
+    ctx.includes('crater') ||
+    ctx.includes('аномал') ||
+    ctx.includes('воронк') ||
+    ctx.includes('розлом') ||
+    ctx.includes('викривлен') ||
+    ctx.includes('викид') ||
+    ctx.includes('шлейф') ||
+    ctx.includes('ядро')
+  ) {
+    normalizedBiome = 'anomaly';
   } else if (
     ctx.includes('road') ||
     ctx.includes('highway') ||
@@ -447,7 +685,14 @@ export const getSearchEventForBiome = (
     normalizedBiome = 'field';
   }
 
-  const matching = SEARCH_EVENT_SCENARIOS.filter((s) => s.biome === normalizedBiome);
+  const profileMatching =
+    normalizedBiome === 'anomaly' && anomalyProfile
+      ? SEARCH_EVENT_SCENARIOS.filter((s) => s.biome === 'anomaly' && s.anomalyProfile === anomalyProfile)
+      : [];
+  const matching =
+    profileMatching.length > 0
+      ? profileMatching
+      : SEARCH_EVENT_SCENARIOS.filter((s) => s.biome === normalizedBiome);
   const basePool = matching.length > 0 ? matching : SEARCH_EVENT_SCENARIOS;
   const filteredPool = excludeScenarioId
     ? basePool.filter((s) => s.id !== excludeScenarioId)

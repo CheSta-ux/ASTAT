@@ -11,7 +11,9 @@ import {
   CheckCircle2,
   Archive,
   ShieldAlert,
+  Shield,
   Flame,
+  Zap,
   Users
 } from 'lucide-react';
 import type {
@@ -22,6 +24,7 @@ import type {
   SectorDefinition,
   SectorStash
 } from '../../types/game';
+import { ANOMALY_PROFILE_META } from '../../utils/anomalyEngine';
 import { formatCooldownTimer } from '../../utils/sectorCooldownManager';
 import { SectorTacticalIcon, formatTravelDuration, type TargetSelection } from './mapHelpers';
 
@@ -57,6 +60,9 @@ interface MobileQuickActionsProps {
   hasCampfire: boolean;
   hasCamp: boolean;
   relocateCampCost: number;
+  currentSectorInfo?: SectorDefinition;
+  currentHazardResistPercent?: number;
+  targetHazardResistPercent?: number;
   currentSearchStatus: SearchStatusInfo;
   currentOwnStash?: SectorStash | null;
   currentForeignCamp?: OtherPlayerCamp | null;
@@ -79,6 +85,9 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
   hasCampfire,
   hasCamp,
   relocateCampCost,
+  currentSectorInfo,
+  currentHazardResistPercent = 0,
+  targetHazardResistPercent = 0,
   currentSearchStatus,
   currentOwnStash,
   currentForeignCamp,
@@ -93,20 +102,61 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
 
   if (expedition) return null;
 
+  const isTargetVisibleAnomaly = Boolean(
+    selectedTarget && !selectedTarget.isFog && selectedTarget.data.biomeType === 'anomaly'
+  );
+  const isCurrentAnomaly = Boolean(
+    !isAtCamp && currentSectorInfo && currentSectorInfo.biomeType === 'anomaly'
+  );
+
   return (
     <div className="lg:hidden mt-2 z-30">
       {selectedTarget && !isSelectedCurrent && routeEstimates && (
-        <div className="p-2.5 bg-[#121c15] border border-amber-500/80 rounded-lg shadow-2xl flex items-center justify-between gap-2 animate-in fade-in slide-in-from-bottom-2">
+        <div
+          className={`p-2.5 bg-[#121c15] border ${
+            isTargetVisibleAnomaly ? 'border-rose-500/80' : 'border-amber-500/80'
+          } rounded-lg shadow-2xl flex items-center justify-between gap-2 animate-in fade-in slide-in-from-bottom-2`}
+        >
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 truncate">
-              <span className="text-amber-400 font-bold text-xs truncate">
+              {isTargetVisibleAnomaly && (
+                <span
+                  className={`text-[9px] font-extrabold px-1.5 py-0.2 rounded border shrink-0 ${
+                    selectedTarget.data.anomalyTier === 'core'
+                      ? 'bg-rose-950 border-rose-500 text-rose-200'
+                      : 'bg-purple-950 border-purple-500/80 text-purple-200'
+                  }`}
+                >
+                  {selectedTarget.data.anomalyTier === 'core' ? 'ЯДРО' : 'ШЛЕЙФ'}
+                </span>
+              )}
+              <span
+                className={`font-bold text-xs truncate ${
+                  isTargetVisibleAnomaly ? 'text-rose-200' : 'text-amber-400'
+                }`}
+              >
                 {selectedTarget.isFog ? 'Розвідка невідомого сектора' : selectedTarget.data.name}
               </span>
               <span className="text-[10px] text-[#8ea894] font-mono shrink-0">({routeEstimates.meters}м)</span>
             </div>
-            <div className="text-[10px] text-[#718d78] font-mono mt-0.5">
-              Час: <b className="text-emerald-300">{formatTravelDuration(routeEstimates.seconds)}</b> • Ситість:{' '}
-              <b className={notEnoughHunger ? 'text-red-400' : 'text-amber-400'}>-{routeEstimates.hungerCost}%</b>
+
+            <div className="text-[10px] text-[#718d78] font-mono mt-0.5 flex flex-wrap items-center gap-x-1.5">
+              <span>
+                Час: <b className="text-emerald-300">{formatTravelDuration(routeEstimates.seconds)}</b>
+              </span>
+              <span>•</span>
+              <span>
+                Ситість:{' '}
+                <b className={notEnoughHunger ? 'text-red-400' : 'text-amber-400'}>-{routeEstimates.hungerCost}%</b>
+              </span>
+              {isTargetVisibleAnomaly && (
+                <>
+                  <span>•</span>
+                  <span className="text-rose-300">
+                    Фон <b>{Math.round(selectedTarget.data.radHazard * 100)}%</b> (Зах. {targetHazardResistPercent}%)
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
@@ -145,6 +195,30 @@ export const MobileQuickActions: React.FC<MobileQuickActionsProps> = ({
 
       {(!selectedTarget || isSelectedCurrent) && (
         <div className="space-y-2">
+          {isCurrentAnomaly && currentSectorInfo && (
+            <div className="px-2.5 py-1.5 rounded-lg bg-[#160d12] border border-rose-600/70 flex items-center justify-between gap-2 text-[10.5px] font-mono">
+              <span className="flex items-center gap-1.5 text-rose-200 font-bold truncate">
+                <Zap className="w-3.5 h-3.5 text-rose-400 animate-pulse shrink-0" />
+                <span className="truncate">
+                  {currentSectorInfo.anomalyTier === 'core' ? 'ЯДРО' : 'ШЛЕЙФ'} • Фон{' '}
+                  {Math.round(currentSectorInfo.radHazard * 100)}%
+                </span>
+              </span>
+              <span
+                className={`font-bold shrink-0 flex items-center gap-1 ${
+                  currentHazardResistPercent >= 50
+                    ? 'text-emerald-300'
+                    : currentHazardResistPercent > 0
+                    ? 'text-amber-300'
+                    : 'text-rose-400'
+                }`}
+              >
+                <Shield className="w-3 h-3 shrink-0" />
+                <span>Захист {currentHazardResistPercent}%</span>
+              </span>
+            </div>
+          )}
+
           {nearbyPlayers.length > 0 && (
             <div className="px-2.5 py-1.5 rounded-lg bg-[#101f15] border border-emerald-600/70 flex items-center justify-between gap-2 text-[11px]">
               <span className="flex items-center gap-1.5 text-emerald-300 font-bold shrink-0">
@@ -238,6 +312,8 @@ interface SectorDetailsSidebarProps {
   hasCampfire: boolean;
   hasCamp: boolean;
   currentSectorInfo: SectorDefinition;
+  currentHazardResistPercent?: number;
+  targetHazardResistPercent?: number;
   currentSearchStatus: SearchStatusInfo;
   currentForeignCamp?: OtherPlayerCamp | null;
   currentOwnStash?: SectorStash | null;
@@ -265,6 +341,8 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
   hasCampfire,
   hasCamp,
   currentSectorInfo,
+  currentHazardResistPercent = 0,
+  targetHazardResistPercent = 0,
   currentSearchStatus,
   currentForeignCamp,
   currentOwnStash,
@@ -282,8 +360,14 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
   onOpenAfkModal
 }) => {
   const notEnoughHunger = Boolean(routeEstimates && playerHunger < routeEstimates.hungerCost);
+  const currentAnomalyMeta = currentSectorInfo.anomalyProfile
+    ? ANOMALY_PROFILE_META[currentSectorInfo.anomalyProfile]
+    : null;
+  const targetAnomalyMeta =
+    selectedTarget && !selectedTarget.isFog && selectedTarget.data.anomalyProfile
+      ? ANOMALY_PROFILE_META[selectedTarget.data.anomalyProfile]
+      : null;
 
-  // На смартфонах (< 1024px) усе керування та живий індикатор маршу вже вбудовані в сам блок карти — не дублюємо панель знизу!
   return (
     <div className="hidden lg:flex bg-[#101712] border border-[#233327] rounded-lg p-3.5 sm:p-4 flex-col justify-between shadow-xl">
       {expedition && transitProgress && expeditionTargetCoords ? (
@@ -294,7 +378,12 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500" />
               </span>
-              <SectorTacticalIcon icon={transitProgress.destData.icon} className="w-4 h-4 text-amber-400 shrink-0" />
+              <SectorTacticalIcon
+                icon={transitProgress.destData.icon}
+                anomalyProfile={transitProgress.destData.anomalyProfile}
+                anomalyTier={transitProgress.destData.anomalyTier}
+                className="w-4 h-4 text-amber-400 shrink-0"
+              />
               <span className="text-xs font-bold text-slate-100 truncate">
                 {transitProgress.destData.name}
               </span>
@@ -327,7 +416,12 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
         <div>
           <div className="text-[10px] uppercase tracking-wider text-[#567a5f] font-bold">ПОТОЧНИЙ СЕКТОР</div>
           <h3 className="text-base md:text-lg font-bold text-slate-100 mt-1 flex items-center gap-2">
-            <SectorTacticalIcon icon={isAtCamp ? 'camp' : currentSectorInfo.icon} className="w-5 h-5" />
+            <SectorTacticalIcon
+              icon={isAtCamp ? 'camp' : currentSectorInfo.icon}
+              anomalyProfile={isAtCamp ? undefined : currentSectorInfo.anomalyProfile}
+              anomalyTier={isAtCamp ? undefined : currentSectorInfo.anomalyTier}
+              className="w-5 h-5"
+            />
             <span>{isAtCamp ? 'Укріплений базовий табір' : currentSectorInfo.name}</span>
           </h3>
           <p className="text-xs text-[#8ea393] mt-2 italic border-l-2 border-[#2b4432] pl-2.5">
@@ -351,9 +445,37 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
               </span>
             )}
 
+            {currentSectorInfo.anomalyTier && !isAtCamp && (
+              <span
+                className={`px-2 py-1 rounded border font-bold ${
+                  currentSectorInfo.anomalyTier === 'core'
+                    ? 'bg-rose-950/75 border-rose-500/80 text-rose-200 animate-pulse'
+                    : currentAnomalyMeta?.badgeClass || 'bg-purple-950/60 border-purple-500/70 text-purple-200'
+                }`}
+              >
+                {currentSectorInfo.anomalyTier === 'core' ? '⚡ ЯДРО РОЗЛОМУ' : '☣️ ШЛЕЙФ РОЗЛОМУ'}
+                {currentAnomalyMeta ? ` • ${currentAnomalyMeta.label}` : ''}
+              </span>
+            )}
+
             {currentSectorInfo.radHazard > 0.25 && !isAtCamp && (
               <span className="bg-amber-950/40 px-2 py-1 rounded border border-amber-800/60 text-amber-300">
-                <span>Радіація: {Math.round(currentSectorInfo.radHazard * 100)}%</span>
+                <span>Фон загрози: {Math.round(currentSectorInfo.radHazard * 100)}%</span>
+              </span>
+            )}
+
+            {currentSectorInfo.radHazard > 0.25 && !isAtCamp && (
+              <span
+                className={`px-2 py-1 rounded border flex items-center gap-1 font-bold ${
+                  currentHazardResistPercent >= 50
+                    ? 'bg-emerald-950/50 border-emerald-600/70 text-emerald-300'
+                    : currentHazardResistPercent > 0
+                    ? 'bg-amber-950/50 border-amber-600/70 text-amber-300'
+                    : 'bg-red-950/50 border-red-600/70 text-red-300'
+                }`}
+              >
+                <Shield className="w-3.5 h-3.5 shrink-0" />
+                <span>Захист: {currentHazardResistPercent}%</span>
               </span>
             )}
           </div>
@@ -507,10 +629,12 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
             <div className="text-[10px] text-yellow-400 font-bold uppercase tracking-wider">
               {selectedTarget.isFog ? 'РОЗВІДКА НЕВІДОМОЇ ЗОНИ' : `ПРОРАХУНОК МАРШУ (${effectiveSpeedKmh} КМ/ГОД)`}
             </div>
-            <div className="text-xs font-bold text-slate-100 mt-0.5 flex items-center justify-between">
-              <span>{selectedTarget.isFog ? 'Нерозвіданий сектор' : selectedTarget.data.name}</span>
+            <div className="text-xs font-bold text-slate-100 mt-0.5 flex items-center justify-between gap-2">
+              <span className="truncate">
+                {selectedTarget.isFog ? 'Нерозвіданий сектор' : selectedTarget.data.name}
+              </span>
               {selectedTarget.data.isWaterBlocked && (
-                <span className="text-[10px] text-cyan-400 flex items-center gap-1">
+                <span className="text-[10px] text-cyan-400 flex items-center gap-1 shrink-0">
                   <Waves className="w-3.5 h-3.5" /> Глибока вода
                 </span>
               )}
@@ -520,7 +644,25 @@ export const SectorDetailsSidebar: React.FC<SectorDetailsSidebarProps> = ({
               GPS: {selectedTarget.lat.toFixed(5)}° N, {selectedTarget.lng.toFixed(5)}° E
             </div>
 
-            <div className="text-[11px] text-[#a6bdab] mt-1 space-y-0.5">
+            {!selectedTarget.isFog && selectedTarget.data.biomeType === 'anomaly' && (
+              <div className="mt-2 p-2 rounded bg-[#180d14] border border-rose-600/70 text-[10.5px] space-y-1">
+                <div className="flex items-center justify-between gap-1 font-bold text-rose-200">
+                  <span>
+                    {selectedTarget.data.anomalyTier === 'core' ? '⚡ ЯДРО РОЗЛОМУ' : '☣️ ШЛЕЙФ РОЗЛОМУ'}
+                    {targetAnomalyMeta ? ` (${targetAnomalyMeta.label})` : ''}
+                  </span>
+                  <span className="text-amber-300">Фон {Math.round(selectedTarget.data.radHazard * 100)}%</span>
+                </div>
+                <div className="text-[#9cb8a4] flex items-center justify-between">
+                  <span>Ваш активний захист до профілю:</span>
+                  <b className={targetHazardResistPercent >= 50 ? 'text-emerald-300' : 'text-amber-300'}>
+                    {targetHazardResistPercent}%
+                  </b>
+                </div>
+              </div>
+            )}
+
+            <div className="text-[11px] text-[#a6bdab] mt-1.5 space-y-0.5">
               <div>
                 Дистанція: <b className="text-slate-200">{routeEstimates.meters} м</b>
               </div>

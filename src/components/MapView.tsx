@@ -11,11 +11,15 @@ import {
   Archive,
   ShieldAlert,
   Clock,
+  Zap,
   User
 } from 'lucide-react';
 import type {
+  AnomalyProfile,
+  AnomalyZoneTier,
   Coordinates,
   ExpeditionState,
+  InventoryItem,
   NearbyPlayer,
   NotificationState,
   OtherPlayerCamp,
@@ -39,11 +43,40 @@ import { MobileQuickActions, SectorDetailsSidebar } from './map/SectorDetailsPan
 import { useMapGridAndCamera } from '../hooks/useMapGridAndCamera';
 import { soundEngine } from '../utils/soundEngine';
 
+const getAnomalyAuraGradient = (
+  profile: AnomalyProfile,
+  tier?: AnomalyZoneTier
+): string => {
+  const isCore = tier === 'core';
+  switch (profile) {
+    case 'chemical':
+      return isCore
+        ? 'radial-gradient(circle, rgba(163,230,53,0.34) 0%, rgba(132,204,22,0.14) 48%, transparent 74%)'
+        : 'radial-gradient(circle, rgba(163,230,53,0.16) 0%, rgba(132,204,22,0.05) 52%, transparent 75%)';
+    case 'thermal':
+      return isCore
+        ? 'radial-gradient(circle, rgba(251,146,60,0.36) 0%, rgba(234,88,12,0.15) 48%, transparent 74%)'
+        : 'radial-gradient(circle, rgba(251,146,60,0.17) 0%, rgba(234,88,12,0.06) 52%, transparent 75%)';
+    case 'gravi':
+      return isCore
+        ? 'radial-gradient(circle, rgba(192,132,252,0.36) 0%, rgba(147,51,234,0.15) 48%, transparent 74%)'
+        : 'radial-gradient(circle, rgba(192,132,252,0.17) 0%, rgba(147,51,234,0.06) 52%, transparent 75%)';
+    case 'radiation':
+    default:
+      return isCore
+        ? 'radial-gradient(circle, rgba(251,113,133,0.38) 0%, rgba(225,29,72,0.15) 48%, transparent 74%)'
+        : 'radial-gradient(circle, rgba(251,113,133,0.17) 0%, rgba(225,29,72,0.06) 52%, transparent 75%)';
+  }
+};
+
 interface SectorMarkerItemProps {
   sectorKey: string;
   screenX: number;
   screenY: number;
   icon: SectorDefinition['icon'];
+  anomalyProfile?: AnomalyProfile;
+  anomalyTier?: AnomalyZoneTier;
+  isPelengOnly?: boolean;
   distanceMeters: number;
   isFog: boolean;
   isSelected: boolean;
@@ -56,11 +89,14 @@ interface SectorMarkerItemProps {
   isBlockedWater: boolean;
 }
 
-// Мемоізований маркер сектора на GPU translate3d (не ререндериться під час плавного руху гравця по лінії маршу)
+// Мемоізований маркер сектора на GPU translate3d з візуалізацією поля макро-аномалій (Ядро / Шлейф / Пеленг)
 const SectorMarkerItem = React.memo<SectorMarkerItemProps>(({
   screenX,
   screenY,
   icon,
+  anomalyProfile,
+  anomalyTier,
+  isPelengOnly = false,
   distanceMeters,
   isFog,
   isSelected,
@@ -108,8 +144,18 @@ const SectorMarkerItem = React.memo<SectorMarkerItemProps>(({
     );
   }
 
+  const isAnomaly = Boolean(anomalyProfile || icon === 'anomaly');
+  const isCore = anomalyTier === 'core';
   const isPartiallySearched = searchesLeft < 4 && !isDepleted;
-  const isDimmedMemory = !isLiveRadar && isEverExplored;
+  const isDimmedMemory = !isLiveRadar && isEverExplored && !isPelengOnly;
+
+  const badgeCircleClass = isCore
+    ? 'bg-rose-950/90 border border-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.8)]'
+    : isAnomaly
+    ? isPelengOnly
+      ? 'bg-[#120b18]/90 border border-dashed border-cyan-400/80'
+      : 'bg-[#170c16]/85 border border-purple-500/55'
+    : 'bg-black/45';
 
   return (
     <div
@@ -117,13 +163,32 @@ const SectorMarkerItem = React.memo<SectorMarkerItemProps>(({
         position: 'absolute',
         left: 0,
         top: 0,
-        transform: `translate3d(${screenX}px, ${screenY}px, 0) translate(-50%, -50%)`
+        transform: `translate3d(${screenX}px, ${screenY}px, 0) translate(-50%, -50%)`,
+        zIndex: isCore ? 23 : isAnomaly ? 22 : 20
       }}
       className={`pointer-events-none flex flex-col items-center justify-center ${
         isDimmedMemory ? 'opacity-60' : ''
       }`}
     >
+      {/* М'яке світіння сектора макро-аномалії: сусідні клітинки зливаються в органічну пляму 20-40 секторів */}
+      {isAnomaly && anomalyProfile && (
+        <div
+          style={{
+            background: getAnomalyAuraGradient(anomalyProfile, anomalyTier)
+          }}
+          className={`absolute rounded-full pointer-events-none ${
+            isCore ? 'w-[86px] h-[86px]' : 'w-[76px] h-[76px]'
+          }`}
+        />
+      )}
+
       <div className="relative flex items-center justify-center">
+        {isCore && !isSelected && !isExpeditionDestination && (
+          <div className="absolute w-10 h-10 rounded-full border border-rose-400/75 bg-rose-500/10 animate-pulse" />
+        )}
+        {isPelengOnly && !isSelected && !isExpeditionDestination && (
+          <div className="absolute w-9 h-9 rounded-full border border-dashed border-cyan-400/60" />
+        )}
         {isSelected && (
           <div className="absolute w-10 h-10 rounded-full border-2 border-yellow-400 bg-yellow-400/15 shadow-[0_0_12px_rgba(250,204,21,0.65)]" />
         )}
@@ -131,41 +196,58 @@ const SectorMarkerItem = React.memo<SectorMarkerItemProps>(({
           <div className="absolute w-10 h-10 rounded-full border-2 border-amber-400 bg-amber-500/25 shadow-[0_0_14px_rgba(245,158,11,0.75)] animate-pulse" />
         )}
 
-        <div className="relative z-10 flex items-center justify-center p-1.5 rounded-full bg-black/45">
+        <div className={`relative z-10 flex items-center justify-center p-1.5 rounded-full ${badgeCircleClass}`}>
           {isExpeditionDestination ? (
             <MapPin className="w-5 h-5 text-amber-300" />
           ) : isScanning ? (
             <Radio className="w-4 h-4 text-emerald-500/50" />
           ) : (
-            <SectorTacticalIcon icon={icon} className="w-5 h-5" />
+            <SectorTacticalIcon
+              icon={icon}
+              anomalyProfile={anomalyProfile}
+              anomalyTier={anomalyTier}
+              className="w-5 h-5"
+            />
           )}
         </div>
 
         {isDepleted && (
-          <span className="absolute -top-1 -right-1 text-rose-400 bg-black/90 rounded-full p-0.5">
+          <span className="absolute -top-1 -right-1 text-rose-400 bg-black/90 rounded-full p-0.5 z-20">
             <Lock className="w-2.5 h-2.5" />
           </span>
         )}
         {isPartiallySearched && (
-          <span className="absolute -top-1.5 -left-1 text-[7px] text-amber-300 font-mono font-bold px-1 rounded-full bg-black/90 border border-amber-600/80">
+          <span className="absolute -top-1.5 -left-1 text-[7px] text-amber-300 font-mono font-bold px-1 rounded-full bg-black/90 border border-amber-600/80 z-20">
             {searchesLeft}
           </span>
         )}
-        {isBlockedWater && <span className="absolute -bottom-1 -left-1 text-[8px]">🌊</span>}
+        {isBlockedWater && <span className="absolute -bottom-1 -left-1 text-[8px] z-20">🌊</span>}
       </div>
 
       <span
-        className={`mt-0.5 text-[8px] font-mono font-bold leading-none px-1 py-0.2 rounded bg-black/70 whitespace-nowrap ${
+        className={`relative z-10 mt-0.5 text-[8px] font-mono font-bold leading-none px-1 py-0.2 rounded bg-black/75 whitespace-nowrap ${
           isExpeditionDestination
             ? 'text-amber-300'
             : isSelected
             ? 'text-yellow-300'
             : isDepleted
             ? 'text-rose-400'
+            : isCore
+            ? 'text-rose-300 border border-rose-500/60'
+            : isPelengOnly
+            ? 'text-cyan-300'
+            : isAnomaly
+            ? 'text-purple-200'
             : 'text-emerald-400/85'
         }`}
       >
-        {isExpeditionDestination ? `ЦІЛЬ • ${distanceMeters}м` : `${distanceMeters}м`}
+        {isExpeditionDestination
+          ? `ЦІЛЬ • ${distanceMeters}м`
+          : isCore
+          ? `ЯДРО • ${distanceMeters}м`
+          : isPelengOnly
+          ? `ПЕЛЕНГ • ${distanceMeters}м`
+          : `${distanceMeters}м`}
       </span>
     </div>
   );
@@ -175,6 +257,7 @@ interface MapViewProps {
   coords: Coordinates;
   campCoords: Coordinates | null;
   player: PlayerStats;
+  inventory?: InventoryItem[];
   expedition: ExpeditionState | null;
   selectedTarget: TargetSelection | null;
   setSelectedTarget: (val: TargetSelection | null) => void;
@@ -203,6 +286,7 @@ export const MapView: React.FC<MapViewProps> = ({
   coords,
   campCoords,
   player,
+  inventory = [],
   expedition,
   selectedTarget,
   setSelectedTarget,
@@ -237,6 +321,9 @@ export const MapView: React.FC<MapViewProps> = ({
     distanceToCampMeters,
     isAtCamp,
     liveRadarRadius,
+    pelengBonusMeters,
+    anomalyCycle,
+    loadout,
     effectiveSpeedKmh,
     relocateCampCost,
     visibleTiles,
@@ -260,6 +347,7 @@ export const MapView: React.FC<MapViewProps> = ({
     coords,
     campCoords,
     player,
+    inventory,
     expedition,
     selectedTarget,
     sectorSearches,
@@ -268,13 +356,19 @@ export const MapView: React.FC<MapViewProps> = ({
     zoom
   });
 
-  // Стабільний центр радара поточного сектора (щоб Canvas туману війни не перемальовувався 12 разів/сек під час маршу)
+  // Стабільний центр радара поточного сектора (щоб Canvas туману війни не перемальовувався під час маршу)
   const radarCenterScreen = useMemo(() => {
     if (transitRouteScreens) return transitRouteScreens.start;
     return playerScreen;
   }, [transitRouteScreens, playerScreen]);
 
-  // Швидкий ключ обраної цілі замість Haversine у циклі по кожному сектору
+  const currentHazardResistPercent = Math.round(
+    loadout.getEffectiveHazardResist(currentSectorInfo.anomalyProfile) * 100
+  );
+  const targetHazardResistPercent = selectedTarget
+    ? Math.round(loadout.getEffectiveHazardResist(selectedTarget.data.anomalyProfile) * 100)
+    : 0;
+
   const selectedKey = selectedTarget
     ? `${selectedTarget.lat.toFixed(5)}-${selectedTarget.lng.toFixed(5)}`
     : null;
@@ -288,6 +382,8 @@ export const MapView: React.FC<MapViewProps> = ({
       setSelectedTarget(target);
     }
   };
+
+  const pelengTotalRadius = liveRadarRadius + pelengBonusMeters;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 sm:gap-4 flex-1">
@@ -308,11 +404,33 @@ export const MapView: React.FC<MapViewProps> = ({
             </div>
 
             <div
-              title="Поточний радіус живого радара"
-              className="hidden xs:flex sm:flex items-center gap-1 text-[#8fb098] bg-[#08100b]/90 px-2 py-1 rounded border border-[#1d3323] text-[10px] font-mono shrink-0"
+              title={
+                pelengBonusMeters > 0
+                  ? `Живий радар ${liveRadarRadius}м + Пеленг аномалій +${pelengBonusMeters}м`
+                  : 'Поточний радіус живого радара'
+              }
+              className="hidden sm:flex items-center gap-1 text-[#8fb098] bg-[#08100b]/90 px-2 py-1 rounded border border-[#1d3323] text-[10px] font-mono shrink-0"
             >
               <Radio className="w-3 h-3 text-emerald-400 shrink-0" />
               <span>{liveRadarRadius}м</span>
+              {pelengBonusMeters > 0 && (
+                <span className="text-cyan-300 font-bold">+{pelengBonusMeters}м</span>
+              )}
+            </div>
+
+            <div
+              title="Час до каскадного зсуву макро-аномалій (цикл 7 год)"
+              className={`hidden md:flex items-center gap-1 px-2 py-1 rounded border text-[10px] font-mono shrink-0 ${
+                anomalyCycle.isPreSurgeWarning
+                  ? 'bg-rose-950/90 border-rose-500 text-rose-200 animate-pulse'
+                  : 'bg-[#0c0a12]/90 border-purple-800/60 text-purple-300'
+              }`}
+            >
+              <Zap className="w-3 h-3 text-purple-400 shrink-0" />
+              <span>
+                {anomalyCycle.isPreSurgeWarning ? 'Викид: ' : 'Зсув: '}
+                {anomalyCycle.formattedRemaining}
+              </span>
             </div>
           </div>
 
@@ -360,7 +478,7 @@ export const MapView: React.FC<MapViewProps> = ({
           style={{ contain: 'layout paint size' }}
           className="relative w-full flex-1 rounded-lg overflow-hidden border border-[#1b2b20] bg-[#030604] shadow-inner select-none touch-none cursor-grab active:cursor-grabbing"
         >
-          {/* 1. Підкладка OpenTopoMap: єдиний композитний шар фільтра замість фільтра на кожному тайлі + 3 піддомени */}
+          {/* 1. Підкладка OpenTopoMap */}
           <div
             style={{ willChange: 'contents' }}
             className="absolute inset-0 pointer-events-none filter invert hue-rotate-180 brightness-85 contrast-125"
@@ -395,6 +513,23 @@ export const MapView: React.FC<MapViewProps> = ({
             liveRadarRadius={liveRadarRadius}
             zoom={zoom}
           />
+
+          {/* 2.2 Кільце дальнього пеленгу аномалій (активується за наявності Дозиметра або Детектора «Ведмідь») */}
+          {pelengBonusMeters > 0 && (
+            <div
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                width: pelengTotalRadius * 2,
+                height: pelengTotalRadius * 2,
+                transform: `translate3d(${Math.round(
+                  radarCenterScreen.x - pelengTotalRadius
+                )}px, ${Math.round(radarCenterScreen.y - pelengTotalRadius)}px, 0)`
+              }}
+              className="pointer-events-none z-[12] rounded-full border border-dashed border-cyan-400/25"
+            />
+          )}
 
           {/* 2.5 Жива лінія маршруту від точки А до точки Б під час маршу */}
           {expedition && transitRouteScreens && (
@@ -674,10 +809,10 @@ export const MapView: React.FC<MapViewProps> = ({
               if (sector.isCurrent || (sector.isCampSector && !isAtCamp)) return null;
 
               const isOnScreen =
-                sector.screenX > -48 &&
-                sector.screenX < containerSize.width + 48 &&
-                sector.screenY > -48 &&
-                sector.screenY < containerSize.height + 48;
+                sector.screenX > -56 &&
+                sector.screenX < containerSize.width + 56 &&
+                sector.screenY > -56 &&
+                sector.screenY < containerSize.height + 56;
               if (!isOnScreen) return null;
 
               const isSelected = Boolean(
@@ -698,6 +833,9 @@ export const MapView: React.FC<MapViewProps> = ({
                   screenX={sector.screenX}
                   screenY={sector.screenY}
                   icon={sector.data.icon}
+                  anomalyProfile={sector.data.anomalyProfile}
+                  anomalyTier={sector.data.anomalyTier}
+                  isPelengOnly={sector.isPelengOnly}
                   distanceMeters={sector.distanceMeters}
                   isFog={sector.isFog}
                   isSelected={isSelected}
@@ -713,7 +851,7 @@ export const MapView: React.FC<MapViewProps> = ({
             })}
           </div>
 
-          {/* 4. Єдиний мобільний індикатор маршу поверх карти (знизу під картою більше не дублюється) */}
+          {/* 4. Єдиний мобільний індикатор маршу поверх карти */}
           {expedition && transitProgress && (
             <div
               onClick={(e) => {
@@ -757,7 +895,7 @@ export const MapView: React.FC<MapViewProps> = ({
           )}
         </div>
 
-        {/* Мобільна панель швидкої дії (єдина точка управління під картою на смартфонах) */}
+        {/* Мобільна панель швидкої дії */}
         <MobileQuickActions
           expedition={expedition}
           selectedTarget={selectedTarget}
@@ -769,6 +907,9 @@ export const MapView: React.FC<MapViewProps> = ({
           hasCamp={Boolean(campCoords)}
           hasCampfire={hasCampfire}
           relocateCampCost={relocateCampCost}
+          currentSectorInfo={currentSectorInfo}
+          currentHazardResistPercent={currentHazardResistPercent}
+          targetHazardResistPercent={targetHazardResistPercent}
           currentSearchStatus={currentSearchStatus}
           currentOwnStash={currentOwnStash}
           currentForeignCamp={currentForeignCamp}
@@ -781,7 +922,7 @@ export const MapView: React.FC<MapViewProps> = ({
         />
       </div>
 
-      {/* Права панель деталей (на мобільних приховує дублі маршу, кнопок і прорахунку цілі) */}
+      {/* Права панель деталей (на ПК) */}
       <SectorDetailsSidebar
         expedition={expedition}
         transitProgress={transitProgress}
@@ -792,6 +933,8 @@ export const MapView: React.FC<MapViewProps> = ({
         hasCamp={Boolean(campCoords)}
         hasCampfire={hasCampfire}
         currentSectorInfo={currentSectorInfo}
+        currentHazardResistPercent={currentHazardResistPercent}
+        targetHazardResistPercent={targetHazardResistPercent}
         currentSearchStatus={currentSearchStatus}
         currentForeignCamp={currentForeignCamp}
         currentOwnStash={currentOwnStash}

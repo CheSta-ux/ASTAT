@@ -13,16 +13,21 @@ import {
   Loader2,
   XCircle,
   ScrollText,
+  Zap,
   X
 } from 'lucide-react';
-import type { InventoryItem, Specialization } from '../types/game';
+import type { AnomalyProfile, AnomalyZoneTier, InventoryItem, Specialization } from '../types/game';
 import type { SearchEventChoice, SearchEventScenario } from '../constants/searchEvents';
+import { ANOMALY_PROFILE_META } from '../utils/anomalyEngine';
 import { ItemIcon } from './ItemIcon';
 
 export interface ActiveSearchEventState {
   scenario: SearchEventScenario;
   sectorName: string;
   sectorBiome: string;
+  anomalyProfile?: AnomalyProfile;
+  anomalyTier?: AnomalyZoneTier;
+  effectiveResistPercent?: number;
   inProgress?: {
     choice: SearchEventChoice;
     startedAt: number;
@@ -42,7 +47,10 @@ export interface ActiveSearchEventState {
     damageTaken?: number;
     gotBleeding?: boolean;
     gotRadiation?: boolean;
+    blockedRadiation?: boolean;
     healedHp?: number;
+    gearWear?: Array<{ name: string; slotLabel: string; from: number; to: number }>;
+    brokenGearNames?: string[];
     foreignStashLoot?: {
       ownerCallsign: string;
       takenItem?: InventoryItem;
@@ -80,7 +88,21 @@ const getSearchDurationSeconds = (riskLevel: SearchEventChoice['riskLevel'], spe
   return base;
 };
 
-const getProgressStages = (riskLevel: SearchEventChoice['riskLevel']) => {
+const getProgressStages = (riskLevel: SearchEventChoice['riskLevel'], isAnomaly: boolean) => {
+  if (isAnomaly) {
+    if (riskLevel === 'high') {
+      return [
+        'Прохід крізь іонізований шлейф до центрального розлому...',
+        'Фіксація піків випромінювання та пошук стабільної фракції...',
+        'Ізоляція аномального зразка та вихід із зони ураження...'
+      ];
+    }
+    return [
+      'Замір рівня фону та перевірка векторів аномального поля...',
+      'Обережний збір поверхневих фракцій на межі розлому...',
+      'Контроль герметичності фільтрів та вихід на чисту ділянку...'
+    ];
+  }
   if (riskLevel === 'high') {
     return [
       'Проникнення в глибину обʼєкта та розчищення уламків...',
@@ -104,6 +126,74 @@ const getProgressStages = (riskLevel: SearchEventChoice['riskLevel']) => {
 
 const SearchScenarioIllustration: React.FC<{ scenario: SearchEventScenario }> = ({ scenario }) => {
   const key = scenario.id || scenario.biome;
+
+  // 0. Макро-аномалії (4 профілі)
+  if (key === 'anomaly_isotope_crater') {
+    return (
+      <div className="relative h-24 w-full rounded-lg overflow-hidden border border-rose-700/70 bg-[#12070b] flex items-end justify-between px-3.5 py-2">
+        <svg className="absolute inset-0 w-full h-full opacity-80" viewBox="0 0 360 96" fill="none">
+          <path d="M20 78 L115 74 L148 52 L180 82 L214 50 L248 74 L340 78" stroke="#fb7185" strokeWidth="2" />
+          <circle cx="180" cy="48" r="22" stroke="#34d399" strokeWidth="1.6" strokeDasharray="4 3" />
+          <polygon points="180,32 192,48 180,64 168,48" fill="#062919" stroke="#4ade80" strokeWidth="1.8" />
+          <line x1="180" y1="12" x2="180" y2="26" stroke="#fda4af" strokeWidth="1.4" />
+          <line x1="142" y1="26" x2="156" y2="36" stroke="#fda4af" strokeWidth="1.4" />
+          <line x1="218" y1="26" x2="204" y2="36" stroke="#fda4af" strokeWidth="1.4" />
+        </svg>
+        <span className="relative z-10 text-[9px] font-bold px-2 py-0.5 rounded bg-black/80 border border-rose-600/80 text-rose-300">
+          ІЗОТОПНИЙ РОЗЛОМ At-211
+        </span>
+      </div>
+    );
+  }
+
+  if (key === 'anomaly_chemical_pocket') {
+    return (
+      <div className="relative h-24 w-full rounded-lg overflow-hidden border border-lime-700/70 bg-[#0b1207] flex items-end justify-between px-3.5 py-2">
+        <svg className="absolute inset-0 w-full h-full opacity-80" viewBox="0 0 360 96" fill="none">
+          <path d="M15 72 Q90 86 180 74 T345 72" stroke="#a3e635" strokeWidth="2" />
+          <ellipse cx="180" cy="68" rx="68" ry="12" fill="#1a2e0a" stroke="#84cc16" strokeWidth="1.5" />
+          <circle cx="152" cy="54" r="7" stroke="#bef264" strokeWidth="1.4" strokeDasharray="3 2" />
+          <circle cx="186" cy="44" r="10" stroke="#f59e0b" strokeWidth="1.6" />
+          <circle cx="212" cy="56" r="5" stroke="#bef264" strokeWidth="1.4" />
+        </svg>
+        <span className="relative z-10 text-[9px] font-bold px-2 py-0.5 rounded bg-black/80 border border-lime-600/80 text-lime-300">
+          КИСЛОТНА ЛІЙКА ВИКИДУ
+        </span>
+      </div>
+    );
+  }
+
+  if (key === 'anomaly_thermal_rift') {
+    return (
+      <div className="relative h-24 w-full rounded-lg overflow-hidden border border-orange-700/70 bg-[#140b06] flex items-end justify-between px-3.5 py-2">
+        <svg className="absolute inset-0 w-full h-full opacity-80" viewBox="0 0 360 96" fill="none">
+          <path d="M25 80 L128 76 L160 88 L184 68 L210 86 L236 76 L335 80" stroke="#fb923c" strokeWidth="2.2" />
+          <path d="M156 66 Q148 44 160 24 M182 64 Q192 40 178 18 M208 66 Q216 46 204 26" stroke="#f97316" strokeWidth="1.8" strokeLinecap="round" />
+          <polygon points="182,52 194,64 182,76 170,64" fill="#3b1606" stroke="#fbbf24" strokeWidth="1.6" />
+        </svg>
+        <span className="relative z-10 text-[9px] font-bold px-2 py-0.5 rounded bg-black/80 border border-orange-600/80 text-orange-300">
+          ЖЕРЛО ТЕРМІЧНОГО РОЗЛОМУ
+        </span>
+      </div>
+    );
+  }
+
+  if (key === 'anomaly_gravi_vortex' || scenario.biome === 'anomaly') {
+    return (
+      <div className="relative h-24 w-full rounded-lg overflow-hidden border border-purple-700/70 bg-[#0d0814] flex items-end justify-between px-3.5 py-2">
+        <svg className="absolute inset-0 w-full h-full opacity-80" viewBox="0 0 360 96" fill="none">
+          <ellipse cx="180" cy="48" rx="76" ry="26" stroke="#a855f7" strokeWidth="1.5" strokeDasharray="6 4" />
+          <ellipse cx="180" cy="48" rx="44" ry="15" stroke="#38bdf8" strokeWidth="1.6" />
+          <circle cx="180" cy="48" r="8" fill="#2e1065" stroke="#e879f9" strokeWidth="2" />
+          <path d="M128 44 L142 36 L136 52 L152 46" stroke="#7dd3fc" strokeWidth="1.5" />
+          <path d="M232 52 L218 60 L224 44 L208 50" stroke="#7dd3fc" strokeWidth="1.5" />
+        </svg>
+        <span className="relative z-10 text-[9px] font-bold px-2 py-0.5 rounded bg-black/80 border border-purple-600/80 text-purple-300">
+          ГРАВІ-ЕЛЕКТРОВИХОР
+        </span>
+      </div>
+    );
+  }
 
   // 1. Ліс: Схрон під корінням
   if (key === 'forest_buried_pack') {
@@ -250,9 +340,19 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
   onClose,
   embedded = false
 }) => {
-  const { scenario, sectorName, inProgress, resolved } = eventState;
+  const {
+    scenario,
+    sectorName,
+    anomalyProfile,
+    anomalyTier,
+    effectiveResistPercent = 0,
+    inProgress,
+    resolved
+  } = eventState;
   const specMeta = SPEC_LABELS[specialization];
   const hasMoreAttempts = typeof searchesLeft === 'number' && searchesLeft > 0;
+  const isAnomaly = Boolean(anomalyProfile || scenario.biome === 'anomaly');
+  const profileMeta = anomalyProfile ? ANOMALY_PROFILE_META[anomalyProfile] : null;
 
   const [now, setNow] = useState(Date.now());
 
@@ -271,7 +371,7 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
         const elapsedMs = Math.max(0, now - inProgress.startedAt);
         const remainingSec = Math.max(0, Math.ceil((inProgress.endsAt - now) / 1000));
         const percent = Math.min(100, Math.max(0, Math.round((elapsedMs / totalMs) * 100)));
-        const stages = getProgressStages(inProgress.choice.riskLevel);
+        const stages = getProgressStages(inProgress.choice.riskLevel, isAnomaly);
         const stageIdx = percent < 35 ? 0 : percent < 75 ? 1 : 2;
         return { remainingSec, percent, activeStageText: stages[stageIdx] };
       })()
@@ -294,13 +394,18 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-[#0d1510] border-2 border-[#2e5739] rounded-xl max-w-lg w-full p-4 sm:p-5 shadow-[0_0_40px_rgba(0,0,0,0.9)] space-y-4 max-h-[90dvh] overflow-y-auto"
+        className={`bg-[#0d1510] border-2 ${
+          isAnomaly ? 'border-rose-500/70' : 'border-[#2e5739]'
+        } rounded-xl max-w-lg w-full p-4 sm:p-5 shadow-[0_0_40px_rgba(0,0,0,0.9)] space-y-3.5 max-h-[90dvh] overflow-y-auto`}
       >
-        {/* Заголовок події з кнопкою закриття */}
         <div className="border-b border-[#1f3626] pb-3 flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-emerald-400 font-bold">
-              <Eye className="w-3.5 h-3.5 shrink-0" />
+              {isAnomaly ? (
+                <Zap className="w-3.5 h-3.5 text-rose-400 animate-pulse shrink-0" />
+              ) : (
+                <Eye className="w-3.5 h-3.5 shrink-0" />
+              )}
               <span className="truncate">РОЗВІДКА СЕКТОРА // {sectorName}</span>
             </div>
             <h3 className="text-base sm:text-lg font-bold text-slate-100 mt-1">
@@ -319,19 +424,52 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
           </button>
         </div>
 
-        {/* Тактична ілюстрація конкретної події обшуку */}
+        {isAnomaly && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#140e12] border border-rose-800/60 text-[11px]">
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`text-[9.5px] font-extrabold px-2 py-0.5 rounded border uppercase ${
+                  anomalyTier === 'core'
+                    ? 'bg-rose-950 border-rose-500 text-rose-200 animate-pulse'
+                    : profileMeta?.badgeClass || 'bg-amber-950 border-amber-600 text-amber-200'
+                }`}
+              >
+                {anomalyTier === 'core' ? 'ЯДРО АНОМАЛІЇ (x2.5 АРТ)' : 'ШЛЕЙФ АНОМАЛІЇ'}
+              </span>
+              {profileMeta && (
+                <span className="text-slate-300 font-semibold">{profileMeta.label}</span>
+              )}
+            </div>
+
+            <span
+              className={`font-bold flex items-center gap-1 ${
+                effectiveResistPercent >= 50
+                  ? 'text-emerald-300'
+                  : effectiveResistPercent > 0
+                  ? 'text-amber-300'
+                  : 'text-rose-400'
+              }`}
+            >
+              <Shield className="w-3.5 h-3.5 shrink-0" />
+              <span>Захист: {effectiveResistPercent}%</span>
+            </span>
+          </div>
+        )}
+
         <SearchScenarioIllustration scenario={scenario} />
 
-        {/* Опис ситуації */}
-        <div className="bg-[#121d16] border-l-2 border-emerald-500 p-3 rounded-r-lg text-xs sm:text-[13px] text-[#bfd1c3] leading-relaxed">
+        <div
+          className={`bg-[#121d16] border-l-2 ${
+            isAnomaly ? 'border-rose-500' : 'border-emerald-500'
+          } p-3 rounded-r-lg text-xs sm:text-[13px] text-[#bfd1c3] leading-relaxed`}
+        >
           {scenario.situation}
         </div>
 
-        {/* Етап 1: Вибір тактики дій */}
         {!inProgress && !resolved ? (
           <div className="space-y-2.5">
-            <div className="text-[11px] uppercase tracking-wider text-[#7fa188] font-bold">
-              Оберіть тактику обшуку:
+            <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#7fa188] font-bold">
+              <span>Оберіть тактику обшуку (-4% ситості):</span>
             </div>
 
             {scenario.choices.map((choice) => {
@@ -344,7 +482,7 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
                   key={choice.id}
                   type="button"
                   onClick={() => onSelectChoice(choice)}
-                  className={`w-full text-left p-3 rounded-lg border transition active:scale-[0.99] flex flex-col gap-1.5 shadow ${
+                  className={`w-full text-left p-3 rounded-lg border transition active:scale-[0.99] flex flex-col gap-1.5 shadow cursor-pointer ${
                     isClassChoice
                       ? 'bg-[#11261b] hover:bg-[#173626] border-emerald-500/80 text-emerald-100'
                       : isHighRisk
@@ -383,7 +521,6 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
             })}
           </div>
         ) : inProgress && progressStats ? (
-          /* Етап 2: Активний процес обшуку в реальному часі */
           <div className="space-y-3.5 animate-in fade-in duration-200">
             <div className="p-4 rounded-lg bg-[#09120c] border border-emerald-600/70 space-y-3 shadow-inner">
               <div className="flex items-center justify-between gap-2">
@@ -417,7 +554,7 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
               <button
                 type="button"
                 onClick={onCancelSearch}
-                className="w-full py-2 bg-[#1a1414] hover:bg-[#291b1b] border border-red-900/70 text-red-300/90 font-semibold text-xs rounded-lg transition flex items-center justify-center gap-1.5"
+                className="w-full py-2 bg-[#1a1414] hover:bg-[#291b1b] border border-red-900/70 text-red-300/90 font-semibold text-xs rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <XCircle className="w-3.5 h-3.5" />
                 <span>Перервати обшук та повернутися на карту</span>
@@ -425,7 +562,6 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
             )}
           </div>
         ) : resolved ? (
-          /* Етап 3: Результат обраної дії */
           <div className="space-y-3 animate-in fade-in duration-200">
             <div
               className={`p-3.5 rounded-lg border space-y-2.5 ${
@@ -440,7 +576,7 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
                 {resolved.outcome === 'trap' ? (
                   <>
                     <Skull className="w-5 h-5 text-red-400 shrink-0" />
-                    <span className="text-red-300">НЕБЕЗПЕКА // ПАСТКА СПРАЦЮВАЛА</span>
+                    <span className="text-red-300">НЕБЕЗПЕКА // УРАЖЕННЯ</span>
                   </>
                 ) : resolved.outcome === 'loot' ? (
                   <>
@@ -552,6 +688,45 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
                     ☣️ Зафіксовано променеве опромінення!
                   </div>
                 )}
+
+                {resolved.blockedRadiation && !resolved.gotRadiation && (
+                  <div className="text-emerald-300 font-semibold flex items-center gap-1.5 text-[11px]">
+                    <Shield className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span>Активний захист спорядження нейтралізував викид радіації!</span>
+                  </div>
+                )}
+
+                {resolved.gearWear && resolved.gearWear.length > 0 && (
+                  <div className="p-2 rounded bg-black/35 border border-white/10 space-y-1 text-[11px] text-[#9eb8a5]">
+                    <div className="text-[10px] uppercase tracking-wider font-bold text-[#789680]">
+                      Амортизація активного захисту:
+                    </div>
+                    {resolved.gearWear.map((gw, i) => (
+                      <div key={i} className="flex items-center justify-between gap-2">
+                        <span className="truncate">
+                          [{gw.slotLabel}] {gw.name}
+                        </span>
+                        <span
+                          className={`font-bold shrink-0 ${
+                            gw.to === 0
+                              ? 'text-red-400'
+                              : gw.to < 25
+                              ? 'text-amber-300'
+                              : 'text-slate-200'
+                          }`}
+                        >
+                          {gw.from}% → {gw.to}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {resolved.brokenGearNames && resolved.brokenGearNames.length > 0 && (
+                  <div className="p-2 rounded bg-red-950/70 border border-red-500/80 text-red-200 text-[11px] font-bold">
+                    ⚠️ Зношено до 0% (захист вимкнено): {resolved.brokenGearNames.join(', ')}. Підлатайте скотчем у рюкзаку!
+                  </div>
+                )}
               </div>
             </div>
 
@@ -559,7 +734,7 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
               <button
                 type="button"
                 onClick={onContinue || onClose}
-                className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs sm:text-sm rounded-lg transition shadow-lg active:scale-95"
+                className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs sm:text-sm rounded-lg transition shadow-lg active:scale-95 cursor-pointer"
               >
                 {hasMoreAttempts
                   ? `Продовжити (ще ${searchesLeft} спр.)`
@@ -570,7 +745,7 @@ export const SearchEventModal: React.FC<SearchEventModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-full py-2 bg-[#142218] hover:bg-[#1c3022] border border-[#2b4a33] text-[#9ebda6] font-semibold text-xs rounded-lg transition active:scale-95"
+                  className="w-full py-2 bg-[#142218] hover:bg-[#1c3022] border border-[#2b4a33] text-[#9ebda6] font-semibold text-xs rounded-lg transition active:scale-95 cursor-pointer"
                 >
                   Завершити огляд (на карту)
                 </button>

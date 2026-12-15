@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type {
   Coordinates,
+  EquipmentSlot,
   ExpeditionState,
   InventoryItem,
   OtherPlayerCamp,
@@ -18,6 +19,14 @@ import {
 import { getCachedSectorTerrain, checkCoordinateIsWater } from '../utils/waterDetectorService';
 import { createSectorData } from '../utils/sectorGenerator';
 import { getSectorSearchStatus, type SectorSearchRecord } from '../utils/sectorCooldownManager';
+import {
+  addItemsToInventory,
+  computeActiveLoadout,
+  consumeItemsFromInventory,
+  degradeEquippedSlots,
+  getUsableItemCount,
+  performFieldRepair
+} from '../utils/equipmentSystem';
 import { saveActiveExpedition, getSurroundingSectorKeys } from './usePlayerPersistence';
 import { useGameLoop } from './useGameLoop';
 import type { NotifyFn } from './useNotifications';
@@ -138,13 +147,12 @@ export function usePlayerActions({
     if (campCoords) {
       respawnCoords = { ...campCoords };
     } else {
-      // Якщо табору ще немає — відкидаємо гравця на 800–1400 м (8–14 секторів) на сушу
       let chosenLat = deathLat;
       let chosenLng = deathLng;
 
       for (let attempt = 0; attempt < 8; attempt++) {
         const angle = Math.random() * Math.PI * 2;
-        const distSectors = 8 + Math.floor(Math.random() * 7); // 8..14 секторів (800..1400 м)
+        const distSectors = 8 + Math.floor(Math.random() * 7);
         const dx = Math.round(Math.cos(angle) * distSectors);
         const dy = Math.round(Math.sin(angle) * distSectors);
         const candidate = offsetGeoBySectors(deathLat, deathLng, dx, dy);
@@ -157,7 +165,6 @@ export function usePlayerActions({
         }
       }
 
-      // Резервний зсув, якщо всі 8 перевірок влучили у водойму
       if (chosenLat === deathLat && chosenLng === deathLng) {
         const fallback = offsetGeoBySectors(deathLat, deathLng, 9, 9);
         chosenLat = Number(fallback.lat.toFixed(5));
@@ -241,15 +248,7 @@ export function usePlayerActions({
       const recovered = await claimOwnStash(stash);
       if (!recovered) return;
 
-      const mergedInventory = [...inventory];
-      for (const item of recovered.items) {
-        const idx = mergedInventory.findIndex((i) => i.id === item.id);
-        if (idx >= 0) {
-          mergedInventory[idx] = { ...mergedInventory[idx], count: mergedInventory[idx].count + item.count };
-        } else {
-          mergedInventory.push({ ...item });
-        }
-      }
+      const mergedInventory = addItemsToInventory(inventory, recovered.items);
 
       const updatedPlayer: PlayerStats = {
         ...player,
@@ -305,6 +304,11 @@ export function usePlayerActions({
       const nextExplored = Array.from(new Set([...exploredSectors, ...newRevealed]));
       setExploredSectors(nextExplored);
 
+      const loadout = computeActiveLoadout(inventory);
+      const isAnomalyDest = destSector.biomeType === 'anomaly' || Boolean(destSector.anomalyProfile);
+      const isCore = destSector.anomalyTier === 'core';
+      const effectiveResist = loadout.getEffectiveHazardResist(destSector.anomalyProfile);
+
       let newHp = player.hp;
       const newHunger = Math.max(0, player.hunger - expData.hungerCost);
       let conditions: PlayerCondition[] = [...player.conditions];
@@ -314,14 +318,66 @@ export function usePlayerActions({
         newHp = Math.max(5, newHp - penalty);
       }
 
-      if (destSector.radHazard > 0.3 && Math.random() < destSector.radHazard) {
-        if (!conditions.includes('radiation')) conditions.push('radiation');
+      let gotUnshieldedRad = false;
+      if (!isAtCamp && destSector.radHazard > 0.25) {
+        const mitigatedSectorRad = destSector.radHazard * (1 - effectiveResist);
+        if (Math.random() < mitigatedSectorRad && !conditions.includes('radiation')) {
+          conditions.push('radiation');
+        }
+      }
+
+      if (!isAtCamp && loadout.unshieldedArtifactsCount > 0 && !conditions.includes('radiation')) {
+        const rawArtifactRad = Math.min(0.48, loadout.unshieldedArtifactsCount * 0.12);
+        const mitigatedArtifactRad = rawArtifactRad * (1 - loadout.totalRadResist * 0.5);
+        if (Math.random() < mitigatedArtifactRad) {
+          conditions.push('radiation');
+          gotUnshieldedRad = true;
+        }
       }
 
       if (distFromCamp >= 50) {
         conditions = conditions.filter((c) => c !== 'comfort');
       } else if (!conditions.includes('comfort')) {
         conditions.push('comfort');
+      }
+
+      const transitWear: Partial<Record<EquipmentSlot, number>> = {};
+      if (!isAtCamp) {
+        if (isAnomalyDest || destSector.radHazard > 0.25) {
+          transitWear.head = isCore ? 8 : 4;
+          transitWear.body = isCore ? 8 : 4;
+          if (
+            isAnomalyDest &&
+            loadout.slots.sensor &&
+            (loadout.slots.sensor.item.id === 'dosimeter' ||
+              loadout.slots.sensor.item.id === 'anomaly_detector')
+          ) {
+            transitWear.sensor = isCore ? 4 : 2;
+          }
+        }
+
+        if (worldEnvironment.dayPhase === 'night') {
+          if (loadout.slots.eyes?.item.id === 'nvg') {
+            transitWear.eyes = (transitWear.eyes || 0) + 3;
+          }
+          if (loadout.slots.sensor?.item.id === 'tactical_flashlight') {
+            transitWear.sensor = (transitWear.sensor || 0) + 3;
+          }
+        }
+
+        if (worldEnvironment.isFreezing && loadout.slots.body?.item.id === 'thermal_blanket') {
+          transitWear.body = (transitWear.body || 0) + 3;
+        }
+
+        if (loadout.hotArtifactsCount > 0 && loadout.slots.container) {
+          transitWear.container = 3;
+        }
+      }
+
+      const wearReport = degradeEquippedSlots(inventory, transitWear);
+      const inventoryChanged = wearReport.wornItems.length > 0;
+      if (inventoryChanged) {
+        setInventory(wearReport.nextInventory);
       }
 
       const updatedPlayer: PlayerStats = {
@@ -334,9 +390,24 @@ export function usePlayerActions({
       };
 
       setPlayer(updatedPlayer);
-      syncGameState(updatedPlayer, undefined, destCoords, undefined, nextExplored);
+      syncGameState(
+        updatedPlayer,
+        inventoryChanged ? wearReport.nextInventory : undefined,
+        destCoords,
+        undefined,
+        nextExplored
+      );
 
-      if (searchStatus.isDepleted) {
+      if (wearReport.brokenNames.length > 0) {
+        notify(`⚠️ Під час маршу зношено до 0%: ${wearReport.brokenNames.join(', ')}!`, 'warn');
+      } else if (gotUnshieldedRad) {
+        notify('☣️ Неекрановані артефакти в рюкзаку спричинили опромінення! Використовуйте свинцевий контейнер.', 'warn');
+      } else if (isAnomalyDest) {
+        notify(
+          `⚡ Вхід у розлом: ${destSector.name} (Захист спорядження: ${Math.round(effectiveResist * 100)}%)`,
+          isCore ? 'danger' : 'warn'
+        );
+      } else if (searchStatus.isDepleted) {
         notify(`Сектор: ${destSector.name}. Ресурси вичерпано (24г)!`, 'warn');
       } else {
         notify(`Прибуття: ${destSector.name} (Розкрито нові сектори!)`, 'success');
@@ -348,10 +419,14 @@ export function usePlayerActions({
       sectorSearches,
       exploredSectors,
       player,
+      inventory,
+      worldEnvironment.dayPhase,
+      worldEnvironment.isFreezing,
       setCoords,
       setSelectedTarget,
       setExpedition,
       setExploredSectors,
+      setInventory,
       setPlayer,
       syncGameState,
       notify
@@ -451,7 +526,7 @@ export function usePlayerActions({
     }
 
     const updatedConditions = player.conditions
-      .filter((c) => c === 'zombified' || c === 'comfort')
+      .filter((c) => c === 'zombified' || c === 'comfort' || c === 'radiation')
       .concat(player.conditions.includes('comfort') ? [] : ['comfort']);
 
     const updatedPlayer: PlayerStats = {
@@ -462,7 +537,12 @@ export function usePlayerActions({
     };
 
     setPlayer(updatedPlayer);
-    notify('Ви поспали біля вогнища. Здоров’я та сили відновлено!', 'success');
+    notify(
+      player.conditions.includes('radiation')
+        ? 'Ви поспали біля вогнища: HP відновлено (для зняття радіації потрібен антирад або майбутній Медблок).'
+        : 'Ви поспали біля вогнища. Здоров’я та сили відновлено!',
+      'success'
+    );
     syncGameState(updatedPlayer);
   }, [coords, campCoords, player, setPlayer, notify, syncGameState]);
 
@@ -486,8 +566,7 @@ export function usePlayerActions({
       return;
     }
 
-    const campfireItem = inventory.find((i) => i.id === 'campfire' && i.count > 0);
-    if (!campfireItem) {
+    if (getUsableItemCount(inventory, 'campfire') <= 0) {
       notify(
         isFirstCamp
           ? '🔥 Для розбиття першого табору потрібне створене Багаття (створіть у розділі Крафту)!'
@@ -503,9 +582,7 @@ export function usePlayerActions({
       return;
     }
 
-    const nextInventory = inventory
-      .map((i) => (i.id === 'campfire' ? { ...i, count: i.count - 1 } : i))
-      .filter((i) => i.count > 0);
+    const nextInventory = consumeItemsFromInventory(inventory, [{ itemId: 'campfire', count: 1 }]);
 
     const nextConditions = player.conditions.includes('comfort')
       ? player.conditions
@@ -571,9 +648,7 @@ export function usePlayerActions({
         }
       }
 
-      const nextInventory = inventory
-        .map((i) => (i.id === item.id ? { ...i, count: i.count - 1 } : i))
-        .filter((i) => i.count > 0);
+      const nextInventory = consumeItemsFromInventory(inventory, [{ itemId: item.id, count: 1 }]);
 
       setPlayer(updatedPlayer);
       setInventory(nextInventory);
@@ -585,36 +660,37 @@ export function usePlayerActions({
   const handleCraftItem = useCallback(
     (recipe: CraftRecipe) => {
       for (const ing of recipe.ingredients) {
-        const owned = inventory.find((i) => i.id === ing.itemId)?.count || 0;
+        const owned = getUsableItemCount(inventory, ing.itemId);
         if (owned < ing.count) {
           notify(`Не вистачає ресурсу: ${ing.name} (потрібно ${ing.count} шт.)`, 'warn');
           return;
         }
       }
 
-      const costMap = new Map<string, number>();
-      recipe.ingredients.forEach((ing) => costMap.set(ing.itemId, ing.count));
-
-      const nextInventory = inventory
-        .map((item) => {
-          const deduct = costMap.get(item.id) || 0;
-          return deduct > 0 ? { ...item, count: item.count - deduct } : item;
-        })
-        .filter((item) => item.count > 0);
-
-      const existingIdx = nextInventory.findIndex((i) => i.id === recipe.result.id);
-      if (existingIdx >= 0) {
-        nextInventory[existingIdx] = {
-          ...nextInventory[existingIdx],
-          count: nextInventory[existingIdx].count + recipe.result.count
-        };
-      } else {
-        nextInventory.push({ ...recipe.result });
-      }
+      const afterConsume = consumeItemsFromInventory(inventory, recipe.ingredients);
+      const nextInventory = addItemsToInventory(afterConsume, [recipe.result]);
 
       setInventory(nextInventory);
       syncGameState(player, nextInventory);
       notify(`🛠️ Створено: ${recipe.result.name} (+${recipe.result.count})`, 'success');
+    },
+    [inventory, player, setInventory, syncGameState, notify]
+  );
+
+  const handleRepairItem = useCallback(
+    (targetIndex: number) => {
+      const result = performFieldRepair(inventory, targetIndex, player.specialization);
+      if (!result) {
+        notify('Немає ремкомплекту або предмет уже відновлено до польового максимуму.', 'warn');
+        return;
+      }
+
+      setInventory(result.nextInventory);
+      syncGameState(player, result.nextInventory);
+      notify(
+        `🔧 Польовий ремонт: «${result.repairedItemName}» відновлено до ${result.restoredTo}% (-1 ${result.usedMaterialName})`,
+        'success'
+      );
     },
     [inventory, player, setInventory, syncGameState, notify]
   );
@@ -630,6 +706,7 @@ export function usePlayerActions({
     handleRest,
     handleRelocateCamp,
     handleUseItem,
-    handleCraftItem
+    handleCraftItem,
+    handleRepairItem
   };
 }

@@ -1,5 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import type { Coordinates, ExpeditionState, InventoryItem, OtherPlayerCamp, PlayerStats, TabType } from '../types/game';
+import type {
+  Coordinates,
+  EquipmentSlot,
+  ExpeditionState,
+  InventoryItem,
+  OtherPlayerCamp,
+  PlayerStats,
+  TabType
+} from '../types/game';
 import { getSearchEventForBiome } from '../constants/searchEvents';
 import type { SearchEventChoice } from '../constants/searchEvents';
 import type { ActiveSearchEventState } from '../components/SearchEventModal';
@@ -15,6 +23,11 @@ import {
   type SectorSearchRecord
 } from '../utils/sectorCooldownManager';
 import { getRandomLoot, rollLoreClueDrop } from '../constants/lootDictionary';
+import {
+  addItemsToInventory,
+  computeActiveLoadout,
+  degradeEquippedSlots
+} from '../utils/equipmentSystem';
 import type { ForeignStashLootResult } from './useStashesAndCamps';
 import type { NotifyFn } from './useNotifications';
 
@@ -67,7 +80,6 @@ export function useSectorSearch({
     setSectorSearches(loadSectorSearchHistory(userId));
   }, [userId]);
 
-  // Етап 1: Відкриття вікна розвідки (перевірка умов БЕЗ передчасного списання ситості та спроб)
   const handleSearch = useCallback(async () => {
     if (isUnconscious || player.hp <= 0) {
       setActiveSearchEvent(null);
@@ -131,18 +143,31 @@ export function useSectorSearch({
       false,
       terrain?.biome
     );
-    const sectorBiome = terrain?.biome || currentSector.icon || currentSector.id || 'forest';
+    const isAnomaly = currentSector.biomeType === 'anomaly' || Boolean(currentSector.anomalyProfile);
+    const sectorBiome = isAnomaly
+      ? 'anomaly'
+      : terrain?.biome || currentSector.icon || currentSector.id || 'forest';
+
     const scenario = getSearchEventForBiome(
       sectorBiome,
       currentSector.name,
       player.specialization,
-      activeSearchEvent?.scenario.id
+      activeSearchEvent?.scenario.id,
+      currentSector.anomalyProfile
+    );
+
+    const loadout = computeActiveLoadout(inventory);
+    const effectiveResistPercent = Math.round(
+      loadout.getEffectiveHazardResist(currentSector.anomalyProfile) * 100
     );
 
     setActiveSearchEvent({
       scenario,
       sectorName: currentSector.name,
-      sectorBiome
+      sectorBiome,
+      anomalyProfile: currentSector.anomalyProfile,
+      anomalyTier: currentSector.anomalyTier,
+      effectiveResistPercent
     });
   }, [
     isUnconscious,
@@ -154,6 +179,7 @@ export function useSectorSearch({
     player.hp,
     player.hunger,
     player.specialization,
+    inventory,
     notify,
     activeSearchEvent?.scenario.id
   ]);
@@ -194,22 +220,60 @@ export function useSectorSearch({
     notify
   ]);
 
-  // Розрахунок підсумків обшуку після завершення таймера
   const executeSearchOutcome = useCallback(
     async (eventSnapshot: ActiveSearchEventState, choice: SearchEventChoice) => {
-      const { sectorName, sectorBiome } = eventSnapshot;
-      const roll = Math.random();
+      const { sectorName, sectorBiome, anomalyProfile, anomalyTier } = eventSnapshot;
+      const isAnomalySector = Boolean(anomalyProfile || sectorBiome === 'anomaly');
+      const isCore = anomalyTier === 'core';
+
+      const loadout = computeActiveLoadout(inventory);
+      const effectiveResist = loadout.getEffectiveHazardResist(anomalyProfile);
 
       const nextPlayer: PlayerStats = { ...player };
-      const nextInventory: InventoryItem[] = [...inventory];
       const isZombified = nextPlayer.conditions.includes('zombified');
 
+      const buildSearchWearMap = (isTrapHit: boolean): Partial<Record<EquipmentSlot, number>> => {
+        const wear: Partial<Record<EquipmentSlot, number>> = {};
+        if (isAnomalySector) {
+          wear.head = isCore ? 10 : 5;
+          wear.body = isCore ? 10 : 5;
+          if (
+            loadout.slots.sensor &&
+            (loadout.slots.sensor.item.id === 'dosimeter' ||
+              loadout.slots.sensor.item.id === 'anomaly_detector')
+          ) {
+            wear.sensor = isCore ? 6 : 3;
+          }
+        } else if (choice.radChance && choice.radChance > 0) {
+          wear.head = 4;
+          wear.body = 4;
+        }
+
+        if (choice.riskLevel === 'high') {
+          wear.tool = 4;
+        }
+
+        if (isTrapHit) {
+          wear.body = (wear.body || 0) + 6;
+          wear.eyes = (wear.eyes || 0) + 6;
+        }
+        return wear;
+      };
+
       // 1. Пастка
-      if (choice.trapChance > 0 && roll < choice.trapChance) {
-        const dmg =
-          player.specialization === 'soldier'
-            ? Math.max(4, Math.round(choice.trapDamage * 0.67))
-            : choice.trapDamage;
+      const effectiveTrapChance = choice.trapChance * loadout.trapChanceMultiplier;
+      const trapRoll = Math.random();
+
+      if (effectiveTrapChance > 0 && trapRoll < effectiveTrapChance) {
+        let rawDmg = choice.trapDamage;
+        if (player.specialization === 'soldier') {
+          rawDmg = Math.round(rawDmg * 0.67);
+        }
+        if (loadout.totalTrapDamageReduce > 0) {
+          rawDmg = Math.round(rawDmg * (1 - loadout.totalTrapDamageReduce));
+        }
+        const dmg = Math.max(3, rawDmg);
+
         const nextHp = Math.max(0, nextPlayer.hp - dmg);
         nextPlayer.hp = nextHp;
 
@@ -218,36 +282,62 @@ export function useSectorSearch({
           nextPlayer.conditions = [...nextPlayer.conditions, 'bleeding'];
         }
 
+        let gotRadiation = false;
+        if (isAnomalySector) {
+          const trapRadChance = (isCore ? 0.65 : 0.4) * (1 - effectiveResist);
+          if (Math.random() < trapRadChance && !nextPlayer.conditions.includes('radiation')) {
+            nextPlayer.conditions = [...nextPlayer.conditions, 'radiation'];
+            gotRadiation = true;
+          }
+        }
+
         if (nextHp <= 0 && !nextPlayer.conditions.includes('unconscious')) {
           nextPlayer.conditions = [...nextPlayer.conditions, 'unconscious'];
         }
 
+        const wearReport = degradeEquippedSlots(inventory, buildSearchWearMap(true));
+
         setPlayer(nextPlayer);
-        syncGameState(nextPlayer, nextInventory);
+        setInventory(wearReport.nextInventory);
+        syncGameState(nextPlayer, wearReport.nextInventory);
 
         setActiveSearchEvent({
           ...eventSnapshot,
           inProgress: undefined,
           resolved: {
             outcome: 'trap',
-            narrative: choice.trapNarrative || 'Під час обшуку спрацювала прихована пастка!',
+            narrative: choice.trapNarrative || 'Під час обшуку спрацювала прихована загроза!',
             damageTaken: dmg,
-            gotBleeding: !hadBleeding
+            gotBleeding: !hadBleeding,
+            gotRadiation,
+            gearWear: wearReport.wornItems,
+            brokenGearNames: wearReport.brokenNames
           }
         });
+
+        if (wearReport.brokenNames.length > 0) {
+          notify(`⚠️ Захист зношено до 0%: ${wearReport.brokenNames.join(', ')}!`, 'warn');
+        }
 
         if (nextHp <= 0) {
           notify('💀 Ви впали без свідомості від отриманих ран!', 'danger');
           setActiveTab('inventory');
         } else {
-          notify(`🩸 Пастка! Отримано ${dmg} шкоди та кровотечу!`, 'danger');
+          notify(`🩸 Ураження! Отримано -${dmg} HP та кровотечу!`, 'danger');
         }
         return;
       }
 
       // 2. Успішний лут
       if (Math.random() < choice.lootChance) {
-        const foundItem = getRandomLoot(sectorBiome, sectorName, choice.preferredLootIds);
+        const wearReport = degradeEquippedSlots(inventory, buildSearchWearMap(false));
+        let workingInventory = wearReport.nextInventory;
+
+        const foundItem = getRandomLoot(sectorBiome, sectorName, choice.preferredLootIds, {
+          anomalyTier,
+          anomalyProfile,
+          artifactBoost: loadout.artifactFindBoost
+        });
         let chipsFound = 0;
 
         if (foundItem.id === 'microchip') {
@@ -259,33 +349,32 @@ export function useSectorSearch({
             nextPlayer.astatCoins += chipsFound;
           }
         } else {
-          const idx = nextInventory.findIndex((i) => i.id === foundItem.id);
-          if (idx >= 0) {
-            nextInventory[idx] = { ...nextInventory[idx], count: nextInventory[idx].count + (foundItem.count || 1) };
-          } else {
-            nextInventory.push({ ...foundItem, count: foundItem.count || 1 });
-          }
+          workingInventory = addItemsToInventory(workingInventory, [
+            { ...foundItem, count: foundItem.count || 1 }
+          ]);
         }
 
-        if (choice.bonusChipChance && Math.random() < choice.bonusChipChance) {
+        const totalBonusChipChance = (choice.bonusChipChance || 0) + loadout.bonusChipBoost;
+        if (totalBonusChipChance > 0 && Math.random() < totalBonusChipChance) {
           if (!isZombified || Math.random() < 0.2) {
             chipsFound += 1;
             nextPlayer.astatCoins += 1;
           }
         }
 
-        // Перевірка знаходження фізичної зачіпки
-        const ownedIds = new Set(nextInventory.map((i) => i.id));
+        const ownedIds = new Set(workingInventory.map((i) => i.id));
         const foundClueItem = rollLoreClueDrop(sectorBiome, sectorName, ownedIds);
         if (foundClueItem) {
-          nextInventory.push({
-            id: foundClueItem.id,
-            name: foundClueItem.name,
-            type: foundClueItem.type,
-            count: 1,
-            value: foundClueItem.value,
-            desc: foundClueItem.desc
-          });
+          workingInventory = addItemsToInventory(workingInventory, [
+            {
+              id: foundClueItem.id,
+              name: foundClueItem.name,
+              type: foundClueItem.type,
+              count: 1,
+              value: foundClueItem.value,
+              desc: foundClueItem.desc
+            }
+          ]);
         }
 
         const foreignDiscoveryChance =
@@ -294,15 +383,7 @@ export function useSectorSearch({
 
         if (foreignLoot) {
           if (foreignLoot.takenItem) {
-            const fIdx = nextInventory.findIndex((i) => i.id === foreignLoot.takenItem!.id);
-            if (fIdx >= 0) {
-              nextInventory[fIdx] = {
-                ...nextInventory[fIdx],
-                count: nextInventory[fIdx].count + foreignLoot.takenItem.count
-              };
-            } else {
-              nextInventory.push({ ...foreignLoot.takenItem });
-            }
+            workingInventory = addItemsToInventory(workingInventory, [foreignLoot.takenItem]);
           }
           if (foreignLoot.takenCoins > 0) {
             nextPlayer.astatCoins += foreignLoot.takenCoins;
@@ -316,18 +397,33 @@ export function useSectorSearch({
           healedHp = nextPlayer.hp - before;
         }
 
+        const baseRadChance =
+          choice.radChance ?? (isAnomalySector ? (isCore ? 0.6 : 0.32) : 0);
+        const mitigatedRadChance = baseRadChance * (1 - effectiveResist);
+        const radRoll = Math.random();
         let gotRadiation = false;
-        if (choice.radChance && Math.random() < choice.radChance && !nextPlayer.conditions.includes('radiation')) {
-          nextPlayer.conditions = [...nextPlayer.conditions, 'radiation'];
-          gotRadiation = true;
+        let blockedRadiation = false;
+
+        if (baseRadChance > 0) {
+          if (radRoll < mitigatedRadChance) {
+            if (!nextPlayer.conditions.includes('radiation')) {
+              nextPlayer.conditions = [...nextPlayer.conditions, 'radiation'];
+              gotRadiation = true;
+            }
+          } else if (radRoll < baseRadChance && effectiveResist > 0) {
+            blockedRadiation = true;
+          }
         }
 
         setPlayer(nextPlayer);
-        setInventory(nextInventory);
-        syncGameState(nextPlayer, nextInventory);
+        setInventory(workingInventory);
+        syncGameState(nextPlayer, workingInventory);
 
         setActiveSearchEvent({
           ...eventSnapshot,
+          effectiveResistPercent: Math.round(
+            computeActiveLoadout(workingInventory).getEffectiveHazardResist(anomalyProfile) * 100
+          ),
           inProgress: undefined,
           resolved: {
             outcome: 'loot',
@@ -339,6 +435,9 @@ export function useSectorSearch({
             chipsFound: chipsFound > 0 ? chipsFound : undefined,
             healedHp: healedHp > 0 ? healedHp : undefined,
             gotRadiation,
+            blockedRadiation,
+            gearWear: wearReport.wornItems,
+            brokenGearNames: wearReport.brokenNames,
             foreignStashLoot: foreignLoot
               ? {
                   ownerCallsign: foreignLoot.stashOwnerCallsign,
@@ -376,7 +475,9 @@ export function useSectorSearch({
           });
         }
 
-        if (foundClueItem) {
+        if (wearReport.brokenNames.length > 0) {
+          notify(`⚠️ Захист зношено до 0%: ${wearReport.brokenNames.join(', ')}!`, 'warn');
+        } else if (foundClueItem) {
           notify(`📜 Знайдено зачіпку: «${foundClueItem.name}»!`, 'success');
         } else if (foreignLoot) {
           notify(`📦 Ви виявили чужий схрон (${foreignLoot.stashOwnerCallsign}) і забрали частину припасів!`, 'warn');
@@ -391,15 +492,28 @@ export function useSectorSearch({
       }
 
       // 3. Порожньо
+      const emptyWearReport = degradeEquippedSlots(inventory, buildSearchWearMap(false));
+      if (emptyWearReport.wornItems.length > 0) {
+        setInventory(emptyWearReport.nextInventory);
+        syncGameState(player, emptyWearReport.nextInventory);
+      }
+
       setActiveSearchEvent({
         ...eventSnapshot,
         inProgress: undefined,
         resolved: {
           outcome: 'empty',
-          narrative: choice.emptyNarrative
+          narrative: choice.emptyNarrative,
+          gearWear: emptyWearReport.wornItems,
+          brokenGearNames: emptyWearReport.brokenNames
         }
       });
-      notify('Обшук не дав результатів.', 'info');
+
+      if (emptyWearReport.brokenNames.length > 0) {
+        notify(`⚠️ Захист зношено до 0%: ${emptyWearReport.brokenNames.join(', ')}!`, 'warn');
+      } else {
+        notify('Обшук не дав результатів.', 'info');
+      }
       onSearchCompleted?.();
     },
     [
@@ -421,7 +535,6 @@ export function useSectorSearch({
   executeOutcomeRef.current = executeSearchOutcome;
   const finalizingRef = useRef(false);
 
-  // Таймер очікування завершення обшуку
   useEffect(() => {
     const inProgress = activeSearchEvent?.inProgress;
     if (!inProgress || !activeSearchEvent) {
@@ -441,7 +554,6 @@ export function useSectorSearch({
     return () => clearInterval(timer);
   }, [activeSearchEvent]);
 
-  // Етап 2: Вибір тактики списує -4% ситості, фіксує спробу сектора та запускає таймер (15 / 20 / 10 с)
   const handleResolveSearchChoice = useCallback(
     async (choice: SearchEventChoice) => {
       if (!activeSearchEvent || activeSearchEvent.resolved || activeSearchEvent.inProgress) return;

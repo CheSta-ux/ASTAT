@@ -91,7 +91,7 @@ export default function App() {
   const [inventory, setInventory] = useState<InventoryItem[]>(INITIAL_AWAKENING_INVENTORY);
   const hasCampfire = inventory.some((i) => i.id === 'campfire' && i.count > 0);
 
-  const worldEnvironment = useWorldEnvironment(coords, player.specialization);
+  const worldEnvironment = useWorldEnvironment(coords, player.specialization, inventory);
   const { notifications, notify } = useNotifications();
   const [acquiredLootPopup, setAcquiredLootPopup] = useState<AcquiredLootPayload | null>(null);
   const { radioMessages, sendMessage } = useRadioSync(player, notify);
@@ -199,7 +199,8 @@ export default function App() {
     handleRest,
     handleRelocateCamp,
     handleUseItem,
-    handleCraftItem
+    handleCraftItem,
+    handleRepairItem
   } = usePlayerActions({
     player,
     setPlayer,
@@ -275,7 +276,7 @@ export default function App() {
         ))}
       </div>
 
-      <HeaderHUD player={player} environment={worldEnvironment} />
+      <HeaderHUD player={player} inventory={inventory} environment={worldEnvironment} />
       <BiometricOverlay player={player} />
 
       {/* Банер маршу в дорозі поза вкладкою карти */}
@@ -345,6 +346,7 @@ export default function App() {
             coords={coords}
             campCoords={campCoords}
             player={player}
+            inventory={inventory}
             expedition={expedition}
             selectedTarget={selectedTarget}
             setSelectedTarget={setSelectedTarget}
@@ -375,8 +377,10 @@ export default function App() {
             <InventoryView
               inventory={inventory}
               coins={player.astatCoins}
+              specialization={player.specialization}
               onUseItem={handleUseItem}
               onCraftItem={handleCraftItem}
+              onRepairItem={handleRepairItem}
             />
           </Suspense>
         )}
@@ -572,7 +576,7 @@ export default function App() {
       )}
 
       <footer className="border-t border-[#1d2720] bg-[#0c120e] px-4 py-2 text-[10px] text-[#556b5b] hidden md:flex flex-wrap items-center justify-between gap-2">
-        <div>ASTAT HYBRID RPG ENGINE v0.0.91 • UA-АНТИМАТЕРІЯ • УКРАЇНСЬКА ЛОКАЛІЗАЦІЯ</div>
+        <div>ASTAT HYBRID RPG ENGINE v0.1.0 • UA-АНТИМАТЕРІЯ • УКРАЇНСЬКА ЛОКАЛІЗАЦІЯ</div>
         <div className="flex items-center gap-3">
           <span>GPS: {coords.lat.toFixed(5)}° N, {coords.lng.toFixed(5)}° E</span>
           <span>Статус зв'язку: АКТИВНИЙ</span>

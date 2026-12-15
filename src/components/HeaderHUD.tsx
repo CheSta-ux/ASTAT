@@ -32,17 +32,25 @@ import {
   Radiation,
   Skull
 } from 'lucide-react';
-import type { PlayerStats, WorldEnvironment } from '../types/game';
+import type { InventoryItem, PlayerStats, WorldEnvironment } from '../types/game';
 import { TOKEN_CONFIG } from '../constants/token';
+import { getAnomalyCycleInfo } from '../utils/anomalyEngine';
+import { computeActiveLoadout } from '../utils/equipmentSystem';
 import { soundEngine } from '../utils/soundEngine';
 
 interface HeaderHUDProps {
   player: PlayerStats;
+  inventory?: InventoryItem[];
   tokenBalance?: number;
   environment?: WorldEnvironment;
 }
 
-export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, environment }) => {
+export const HeaderHUD: React.FC<HeaderHUDProps> = ({
+  player,
+  inventory = [],
+  tokenBalance = 0,
+  environment
+}) => {
   const [activePopup, setActivePopup] = useState<'token' | 'hp' | 'hunger' | 'weather' | null>(null);
 
   const renderEnvIcon = () => {
@@ -137,6 +145,8 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
   };
 
   const hpPercent = Math.max(0, Math.min(100, Math.round((player.hp / player.maxHp) * 100)));
+  const loadout = computeActiveLoadout(inventory);
+  const anomalyCycle = getAnomalyCycleInfo();
 
   return (
     <>
@@ -425,6 +435,12 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">
+                    <span className="text-[#87a68f]">Захист спорядження:</span>
+                    <span className="text-emerald-300 font-bold text-right">
+                      Радіо {Math.round(loadout.totalRadResist * 100)}% • Хім {Math.round(loadout.totalChemResist * 100)}%
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
                     <span className="text-[#87a68f]">Бонус класу:</span>
                     <span className="text-emerald-400">
                       {player.specialization === 'soldier' ? '+20% макс. HP' : 'Базовий'}
@@ -612,6 +628,12 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({ player, tokenBalance = 0, 
                       }
                     >
                       {Math.round(environment.hungerMultiplier * 100)}%
+                    </b>
+                  </div>
+                  <div className="flex justify-between gap-2 pt-1 border-t border-[#18261c]">
+                    <span className="text-[#87a68f]">Зсув макро-аномалій (7г):</span>
+                    <b className={anomalyCycle.isPreSurgeWarning ? 'text-rose-400 animate-pulse' : 'text-purple-300'}>
+                      {anomalyCycle.formattedRemaining}
                     </b>
                   </div>
                 </div>
