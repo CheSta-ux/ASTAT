@@ -11,13 +11,16 @@ export const ANOMALY_SURGE_WARN_MS = 20 * 60 * 1000;
 export const MACRO_SIZE = 16;
 const LAT_BAND_CELLS = 256;
 
+// Єдині константи меж хмари (1:1 між візуальним рендером на мапі та зоною опромінення)
+export const CLOUD_OUTER_RATIO = 1.08;
+export const CLOUD_CORE_RATIO = 0.38;
+
 const hash2D = (ix: number, iy: number, salt = 0): number => {
   let h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(salt, 1442695041)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
-// Плавний 2D value-noise для органічної хмарної форми та внутрішніх клубів туману
 const valueNoise2D = (x: number, y: number, seed: number): number => {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
@@ -44,19 +47,25 @@ export const fbmCloud2D = (x: number, y: number, seed: number): number => {
   );
 };
 
-export const geoToStableAnomalyGrid = (lat: number, lng: number): { gx: number; gy: number } => {
-  const gy = Math.round(lat / D_LAT_STEP);
-  const bandGy = Math.round(gy / LAT_BAND_CELLS) * LAT_BAND_CELLS;
+// Неперервні координати в сітці аномалій (точна обернена функція до anomalyGridToGeo)
+export const geoToContinuousAnomalyGrid = (lat: number, lng: number): { fgx: number; fgy: number } => {
+  const fgy = lat / D_LAT_STEP;
+  const bandGy = Math.round(fgy / LAT_BAND_CELLS) * LAT_BAND_CELLS;
   const bandLat = bandGy * D_LAT_STEP;
   const cosLat = Math.max(0.15, Math.cos((bandLat * Math.PI) / 180));
   const dLngStep = D_LAT_STEP / cosLat;
-  const gx = Math.round(lng / dLngStep);
-  return { gx, gy };
+  const fgx = lng / dLngStep;
+  return { fgx, fgy };
+};
+
+export const geoToStableAnomalyGrid = (lat: number, lng: number): { gx: number; gy: number } => {
+  const { fgx, fgy } = geoToContinuousAnomalyGrid(lat, lng);
+  return { gx: Math.round(fgx), gy: Math.round(fgy) };
 };
 
 export const anomalyGridToGeo = (gx: number, gy: number): { lat: number; lng: number } => {
   const lat = gy * D_LAT_STEP;
-  const bandGy = Math.round(Math.round(gy) / LAT_BAND_CELLS) * LAT_BAND_CELLS;
+  const bandGy = Math.round(gy / LAT_BAND_CELLS) * LAT_BAND_CELLS;
   const bandLat = bandGy * D_LAT_STEP;
   const cosLat = Math.max(0.15, Math.cos((bandLat * Math.PI) / 180));
   const dLngStep = D_LAT_STEP / cosLat;
@@ -150,7 +159,6 @@ export const ANOMALY_PROFILE_META: Record<
   radiation: {
     label: 'Ізотопний смог',
     badgeClass: 'text-amber-200 border-amber-500/70 bg-amber-950/60',
-    // Теплий сірчано-жовтий відтінок
     cloudMidRgb: [238, 198, 62],
     cloudOuterRgb: [198, 156, 38],
     coreName: 'Червоний епіцентр Астату-211',
@@ -166,7 +174,6 @@ export const ANOMALY_PROFILE_META: Record<
   chemical: {
     label: 'Кислотна хмара',
     badgeClass: 'text-lime-200 border-lime-500/70 bg-lime-950/60',
-    // Зеленкувато-гірчичний жовтий відтінок
     cloudMidRgb: [196, 224, 58],
     cloudOuterRgb: [148, 182, 38],
     coreName: 'Червоний епіцентр токсичного викиду',
@@ -182,7 +189,6 @@ export const ANOMALY_PROFILE_META: Record<
   thermal: {
     label: 'Термічний попіл',
     badgeClass: 'text-orange-200 border-orange-500/70 bg-orange-950/60',
-    // Вохристо-бурштиновий теплий відтінок
     cloudMidRgb: [245, 164, 54],
     cloudOuterRgb: [204, 120, 36],
     coreName: 'Червоний епіцентр термічної хмари',
@@ -198,7 +204,6 @@ export const ANOMALY_PROFILE_META: Record<
   gravi: {
     label: 'Іонізований вихор',
     badgeClass: 'text-yellow-200 border-purple-400/70 bg-purple-950/50',
-    // Блідо-шафрановий жовтий із легким фіалковим серпанком по краях
     cloudMidRgb: [224, 196, 116],
     cloudOuterRgb: [176, 150, 194],
     coreName: 'Червоний епіцентр граві-вихору',
@@ -223,7 +228,6 @@ export const buildMacroClusterDescriptor = (
   const cx = mx * MACRO_SIZE + 5.2 + hash2D(mx, my, seed + 1) * 5.6;
   const cy = my * MACRO_SIZE + 5.2 + hash2D(mx, my, seed + 2) * 5.6;
 
-  // Органічна хмара площею ~22..38 секторів
   const baseRadius = 2.65 + hash2D(mx, my, seed + 3) * 0.72;
   const phase1 = hash2D(mx, my, seed + 4) * Math.PI * 2;
   const phase2 = hash2D(mx, my, seed + 5) * Math.PI * 2;
@@ -260,7 +264,6 @@ export const buildMacroClusterDescriptor = (
   };
 };
 
-// Спільна математична функція поля хмари (1:1 між візуальним рендером на мапі та ігровими секторами)
 export const sampleClusterCloudField = (
   gx: number,
   gy: number,
@@ -288,7 +291,7 @@ export const sampleClusterCloudField = (
   const effectiveRadius = cl.baseRadius * (harmonicMod + noiseWarp);
   const ratio = dist / Math.max(0.1, effectiveRadius);
 
-  if (ratio > 1.14) {
+  if (ratio > CLOUD_OUTER_RATIO) {
     return null;
   }
 
@@ -304,7 +307,6 @@ export const getNearbyMacroAnomalyClusters = (
   const cycleId = Math.floor(nowMs / ANOMALY_CYCLE_MS);
   const clusters = new Map<string, MacroAnomalyClusterDescriptor>();
 
-  // Збираємо макро-квадрати у радіусі ~2.2 км навколо камери (стійко навіть на стиках широтних смуг)
   const latStep = D_LAT_STEP * MACRO_SIZE;
   const cosLat = Math.max(0.15, Math.cos((centerLat * Math.PI) / 180));
   const lngStep = latStep / cosLat;
@@ -313,9 +315,9 @@ export const getNearbyMacroAnomalyClusters = (
     for (let ox = -1; ox <= 1; ox++) {
       const sampleLat = centerLat + oy * latStep;
       const sampleLng = centerLng + ox * lngStep;
-      const { gx, gy } = geoToStableAnomalyGrid(sampleLat, sampleLng);
-      const mx = Math.floor(gx / MACRO_SIZE);
-      const my = Math.floor(gy / MACRO_SIZE);
+      const { fgx, fgy } = geoToContinuousAnomalyGrid(sampleLat, sampleLng);
+      const mx = Math.floor(fgx / MACRO_SIZE);
+      const my = Math.floor(fgy / MACRO_SIZE);
       const key = `${cycleId}_${mx}_${my}`;
       if (!clusters.has(key)) {
         clusters.set(key, buildMacroClusterDescriptor(mx, my, cycleId));
@@ -331,35 +333,55 @@ export const evaluateMacroAnomaly = (
   lng: number,
   nowMs = Date.now()
 ): MacroAnomalyHit | null => {
-  const { gx, gy } = geoToStableAnomalyGrid(lat, lng);
-  const mx = Math.floor(gx / MACRO_SIZE);
-  const my = Math.floor(gy / MACRO_SIZE);
+  const { fgx, fgy } = geoToContinuousAnomalyGrid(lat, lng);
+  const baseMx = Math.floor(fgx / MACRO_SIZE);
+  const baseMy = Math.floor(fgy / MACRO_SIZE);
   const cycleId = Math.floor(nowMs / ANOMALY_CYCLE_MS);
 
-  const cluster = buildMacroClusterDescriptor(mx, my, cycleId);
-  const sample = sampleClusterCloudField(gx, gy, cluster);
-  if (!sample || sample.ratio > 1.0) {
+  let bestCluster: MacroAnomalyClusterDescriptor | null = null;
+  let bestRatio = Infinity;
+
+  for (let dmy = -1; dmy <= 1; dmy++) {
+    for (let dmx = -1; dmx <= 1; dmx++) {
+      const cluster = buildMacroClusterDescriptor(baseMx + dmx, baseMy + dmy, cycleId);
+      if (
+        Math.abs(fgx - cluster.cx) > cluster.maxReach ||
+        Math.abs(fgy - cluster.cy) > cluster.maxReach
+      ) {
+        continue;
+      }
+      const sample = sampleClusterCloudField(fgx, fgy, cluster);
+      if (sample && sample.ratio <= CLOUD_OUTER_RATIO && sample.ratio < bestRatio) {
+        bestRatio = sample.ratio;
+        bestCluster = cluster;
+      }
+    }
+  }
+
+  if (!bestCluster) {
     return null;
   }
 
-  const { ratio } = sample;
-  const isCore = ratio <= 0.38;
+  const normalizedRatio = Math.min(1, bestRatio / CLOUD_OUTER_RATIO);
+  const isCore = bestRatio <= CLOUD_CORE_RATIO;
   const tier: AnomalyZoneTier = isCore ? 'core' : 'perimeter';
-  const intensity = Number(Math.max(0.1, 1 - ratio).toFixed(2));
-  const meta = ANOMALY_PROFILE_META[cluster.profile];
+  const intensity = Number(Math.max(0.1, 1 - normalizedRatio).toFixed(2));
+  const meta = ANOMALY_PROFILE_META[bestCluster.profile];
 
-  const variantBit = (((gx + gy) % 2) + 2) % 2;
+  const variantBit = (((Math.round(fgx) + Math.round(fgy)) % 2) + 2) % 2;
   const radHazard = isCore
-    ? Number(Math.min(0.88, meta.baseCoreHazard + (1 - ratio) * 0.08).toFixed(2))
-    : Number((meta.basePerimeterHazard + (1 - ratio) * 0.1).toFixed(2));
+    ? Number(Math.min(0.88, meta.baseCoreHazard + (1 - normalizedRatio) * 0.08).toFixed(2))
+    : Number((meta.basePerimeterHazard + (1 - normalizedRatio) * 0.1).toFixed(2));
 
   return {
-    profile: cluster.profile,
+    profile: bestCluster.profile,
     tier,
     intensity,
     radHazard,
-    clusterId: cluster.clusterId,
-    id: isCore ? `anomaly_${cluster.profile}_core` : `anomaly_${cluster.profile}_perimeter`,
+    clusterId: bestCluster.clusterId,
+    id: isCore
+      ? `anomaly_${bestCluster.profile}_core`
+      : `anomaly_${bestCluster.profile}_perimeter`,
     name: isCore ? meta.coreName : meta.perimeterNames[variantBit],
     shortName: isCore ? 'ЕПІЦЕНТР ХМАРИ' : 'АНОМАЛЬНА ХМАРА',
     desc: isCore ? meta.coreDesc : meta.perimeterDescs[variantBit]

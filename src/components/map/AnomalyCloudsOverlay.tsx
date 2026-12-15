@@ -3,6 +3,8 @@ import type { Coordinates } from '../../types/game';
 import { calculateHaversineDistanceMeters } from '../../utils/coordinates';
 import {
   ANOMALY_PROFILE_META,
+  CLOUD_CORE_RATIO,
+  CLOUD_OUTER_RATIO,
   anomalyGridToGeo,
   getNearbyMacroAnomalyClusters,
   sampleClusterCloudField,
@@ -30,18 +32,17 @@ interface CachedCloudStamp {
   coreRadiusPx: number;
 }
 
-const STAMP_SIZE = 180;
+const STAMP_SIZE = 184;
 const cloudStampCache = new Map<string, CachedCloudStamp>();
 
 const bakeCloudStamp = (
   cluster: MacroAnomalyClusterDescriptor,
   zoom: number
 ): CachedCloudStamp => {
-  const cacheKey = `${cluster.clusterId}_z${zoom}`;
+  const cacheKey = `${cluster.clusterId}_v3_z${zoom}`;
   const existing = cloudStampCache.get(cacheKey);
   if (existing) return existing;
 
-  // Обмежуємо кеш текстур хмар (до 18 штампів у пам'яті)
   if (cloudStampCache.size >= 18) {
     const oldestKey = cloudStampCache.keys().next().value;
     if (oldestKey) cloudStampCache.delete(oldestKey);
@@ -70,12 +71,11 @@ const bakeCloudStamp = (
     const [midR, midG, midB] = meta.cloudMidRgb;
     const [outR, outG, outB] = meta.cloudOuterRgb;
 
-    // Насичений червоний епіцентр у середині хмари
-    const coreR = 236;
+    const coreR = 238;
     const coreG = 34;
     const coreB = 46;
     const hotR = 255;
-    const hotG = 78;
+    const hotG = 80;
     const hotB = 68;
 
     const span = cluster.maxReach * 2;
@@ -93,14 +93,12 @@ const bakeCloudStamp = (
 
         const { ratio, puff } = sample;
 
-        // Внутрішня фактура клубів диму/туману
-        const billow = 0.66 + 0.42 * puff;
-        const ridge = 1.0 - Math.abs(puff * 2.0 - 1.0) * 0.42;
+        const billow = 0.68 + 0.4 * puff;
+        const ridge = 1.0 - Math.abs(puff * 2.0 - 1.0) * 0.4;
 
-        // М'яке розсіювання зовнішнього краю хмари (0.70 .. 1.14)
         let edgeFade = 1.0;
-        if (ratio > 0.7) {
-          const tEdge = Math.max(0, Math.min(1, (1.14 - ratio) / 0.44));
+        if (ratio > 0.72) {
+          const tEdge = Math.max(0, Math.min(1, (CLOUD_OUTER_RATIO - ratio) / (CLOUD_OUTER_RATIO - 0.72)));
           edgeFade = tEdge * tEdge * (3 - 2 * tEdge);
         }
 
@@ -109,9 +107,9 @@ const bakeCloudStamp = (
         let b: number;
         let baseAlpha: number;
 
-        if (ratio <= 0.46) {
-          // Плавний перехід із жовтуватої хмари в густий червоний епіцентр (ratio <= 0.38 — ядро)
-          const tc = Math.max(0, Math.min(1, (0.46 - ratio) / 0.22));
+        const coreBlendStart = CLOUD_CORE_RATIO + 0.08;
+        if (ratio <= coreBlendStart) {
+          const tc = Math.max(0, Math.min(1, (coreBlendStart - ratio) / 0.2));
           const tcSmooth = tc * tc * (3 - 2 * tc);
           r = midR + (coreR - midR) * tcSmooth;
           g = midG + (coreG - midG) * tcSmooth;
@@ -124,17 +122,16 @@ const bakeCloudStamp = (
             b += (hotB - b) * th * 0.55;
           }
 
-          baseAlpha = 0.34 + 0.3 * tcSmooth;
+          baseAlpha = 0.35 + 0.3 * tcSmooth;
         } else {
-          // Легка варіація жовтуватого відтінку шлейфу за типом аномалії
-          const tp = Math.max(0, Math.min(1, (ratio - 0.46) / 0.64));
+          const tp = Math.max(0, Math.min(1, (ratio - coreBlendStart) / (CLOUD_OUTER_RATIO - coreBlendStart)));
           r = midR + (outR - midR) * tp;
           g = midG + (outG - midG) * tp;
           b = midB + (outB - midB) * tp;
-          baseAlpha = 0.34 * (1 - 0.3 * tp);
+          baseAlpha = 0.35 * (1 - 0.28 * tp);
         }
 
-        const alpha = Math.max(0, Math.min(0.7, baseAlpha * edgeFade * billow * ridge));
+        const alpha = Math.max(0, Math.min(0.72, baseAlpha * edgeFade * billow * ridge));
         if (alpha <= 0.004) continue;
 
         const idx = (rowOffset + px) * 4;
@@ -148,7 +145,7 @@ const bakeCloudStamp = (
     ctx.putImageData(imgData, 0, 0);
   }
 
-  const coreFraction = (cluster.baseRadius * 0.42) / cluster.maxReach;
+  const coreFraction = (cluster.baseRadius * (CLOUD_CORE_RATIO + 0.04)) / cluster.maxReach;
   const coreRadiusPx = Math.round((Math.min(worldWidth, worldHeight) / 2) * coreFraction);
 
   const built: CachedCloudStamp = {
@@ -174,7 +171,6 @@ export const AnomalyCloudsOverlay = React.memo<AnomalyCloudsOverlayProps>(({
   pelengBonusMeters,
   zoom
 }) => {
-  // Округляємо камеру до ~250м для пошуку сусідніх кластерів, щоб не перебирати список на кожен піксель свайпу
   const coarseCamLat = Math.round(cameraLatLng.lat * 400) / 400;
   const coarseCamLng = Math.round(cameraLatLng.lng * 400) / 400;
 
@@ -199,7 +195,6 @@ export const AnomalyCloudsOverlay = React.memo<AnomalyCloudsOverlayProps>(({
         const w = Math.round(stamp.worldWidth);
         const h = Math.round(stamp.worldHeight);
 
-        // Відсікання хмар за межами видимого вікна мапи
         if (
           left + w < -80 ||
           left > containerSize.width + 80 ||
@@ -225,7 +220,6 @@ export const AnomalyCloudsOverlay = React.memo<AnomalyCloudsOverlayProps>(({
 
         return (
           <React.Fragment key={cluster.clusterId}>
-            {/* Основна текстура аномальної хмари поверх туману війни та відкритих локацій */}
             <img
               src={stamp.dataUrl}
               alt=""
@@ -239,7 +233,6 @@ export const AnomalyCloudsOverlay = React.memo<AnomalyCloudsOverlayProps>(({
               }}
             />
 
-            {/* Повільне пульсуюче світіння червоного епіцентру всередині хмари */}
             <div
               style={{
                 position: 'absolute',
@@ -256,7 +249,6 @@ export const AnomalyCloudsOverlay = React.memo<AnomalyCloudsOverlayProps>(({
               className="rounded-full animate-pulse pointer-events-none"
             />
 
-            {/* Тактична мітка спектра хмари (лише якщо в рюкзаку працює Дозиметр або Детектор «Ведмідь») */}
             {showSensorTag && (
               <div
                 style={{

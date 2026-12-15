@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useCallback } from 'react';
 import type {
   Coordinates,
   ExpeditionState,
@@ -70,14 +70,14 @@ export function useGameLoop({
   userIdRef.current = userId;
 
   const isCompletedRef = useRef(false);
-  const radHpTickCountRef = useRef(0);
-  const wearAccumulatorRef = useRef(0);
+  const lastRadTickAtRef = useRef<number>(Date.now());
+  const radHpElapsedSecRef = useRef<number>(0);
+  const wearAccumulatorRef = useRef<number>(0);
   const stationaryWatchRef = useRef<{ coordsKey: string; clusterId: string | null }>({
     coordsKey: '',
     clusterId: null
   });
 
-  // 1. Таймер експедиції на основі реального системного часу (endsAt)
   useEffect(() => {
     if (!expedition) {
       isCompletedRef.current = false;
@@ -128,23 +128,26 @@ export function useGameLoop({
     };
   }, [Boolean(expedition), setExpedition]);
 
-  // 2. Жива дозиметрія (кожні 3 с): ріст % під хмарою, захист, спадання поза зоною та втрата HP при 100%
-  useEffect(() => {
-    const dtSec = RAD_TICK_MS / 1000;
-
-    const radTimer = setInterval(() => {
+  const runRadiationStep = useCallback(
+    (forcedDtSec?: number) => {
       const curPlayer = playerRef.current;
       if (curPlayer.hp <= 0 || curPlayer.conditions.includes('unconscious')) {
+        lastRadTickAtRef.current = Date.now();
         return;
       }
 
       const now = Date.now();
+      const dtSec =
+        typeof forcedDtSec === 'number'
+          ? forcedDtSec
+          : Math.min(120, Math.max(0.25, (now - lastRadTickAtRef.current) / 1000));
+      lastRadTickAtRef.current = now;
+
       const curExp = expeditionRef.current;
       const baseCoords = coordsRef.current;
       const curCamp = campCoordsRef.current;
       const curInv = inventoryRef.current;
 
-      // Визначаємо реальну GPS-точку оператора (під час маршу — інтерпольовану вздовж лінії руху)
       let liveLat = baseCoords.lat;
       let liveLng = baseCoords.lng;
 
@@ -165,7 +168,6 @@ export function useGameLoop({
         curCamp && calculateHaversineDistanceMeters(liveLat, liveLng, curCamp.lat, curCamp.lng) < 50
       );
 
-      // Перевірка раптової появи нової аномальної хмари прямо над нерухомим гравцем (при зсуві 7-годинного циклу)
       let spawnEntryPulse = 0;
       if (!curExp && !isAtCamp) {
         const coordsKey = `${baseCoords.lat.toFixed(5)}_${baseCoords.lng.toFixed(5)}`;
@@ -216,7 +218,6 @@ export function useGameLoop({
 
       const nextRad = step.nextRadiation;
 
-      // Плавна амортизація активних фільтрів/захисту під час перебування в хмарі
       if (step.wearPoints > 0) {
         wearAccumulatorRef.current += step.wearPoints;
         if (wearAccumulatorRef.current >= 1) {
@@ -235,18 +236,17 @@ export function useGameLoop({
         }
       }
 
-      // При 100% опроміненні здоров'я поступово падає (-1 HP кожні 6 секунд)
       let radHpLoss = 0;
       if (nextRad >= 100) {
-        radHpTickCountRef.current += 1;
-        if (radHpTickCountRef.current % 2 === 0) {
-          radHpLoss = 1;
+        radHpElapsedSecRef.current += dtSec;
+        if (radHpElapsedSecRef.current >= 5) {
+          radHpLoss = Math.min(12, Math.floor(radHpElapsedSecRef.current / 5));
+          radHpElapsedSecRef.current = radHpElapsedSecRef.current % 5;
         }
       } else {
-        radHpTickCountRef.current = 0;
+        radHpElapsedSecRef.current = 0;
       }
 
-      // Сповіщення про критичні пороги дози
       if (prevRad < 50 && nextRad >= 50 && nextRad < 100) {
         notifyRef.current?.(
           '☣️ Опромінення досягло 50%! Вийдіть за межі хмари для очищення або вжийте радіопротектор.',
@@ -254,7 +254,7 @@ export function useGameLoop({
         );
       } else if (prevRad < 80 && nextRad >= 80 && nextRad < 100) {
         notifyRef.current?.(
-          '⚠️ Критична доза (80%)! При 100% почнеться незворотна втрата здоровʼя!',
+          '⚠️ Критична доза (80%)! При 100% почнеться втрата здоровʼя!',
           'danger'
         );
       } else if (prevRad < 100 && nextRad >= 100) {
@@ -307,12 +307,34 @@ export function useGameLoop({
           conditions: updatedConds
         };
       });
+    },
+    [setPlayer, setInventory]
+  );
+
+  useEffect(() => {
+    lastRadTickAtRef.current = Date.now();
+    const radTimer = setInterval(() => {
+      runRadiationStep();
     }, RAD_TICK_MS);
 
-    return () => clearInterval(radTimer);
-  }, [setPlayer, setInventory]);
+    const handleVis = () => {
+      if (document.visibilityState === 'visible') {
+        runRadiationStep();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVis);
 
-  // 3. Періодичний вплив кровотечі та голоду (раз на 15 секунд)
+    return () => {
+      clearInterval(radTimer);
+      document.removeEventListener('visibilitychange', handleVis);
+    };
+  }, [runRadiationStep]);
+
+  useEffect(() => {
+    lastRadTickAtRef.current = Date.now();
+    runRadiationStep(0.5);
+  }, [coords.lat, coords.lng, runRadiationStep]);
+
   useEffect(() => {
     const statusTimer = setInterval(() => {
       setPlayer((prev) => {

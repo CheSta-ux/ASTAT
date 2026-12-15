@@ -1,30 +1,38 @@
 import React from 'react';
 import type { PlayerStats } from '../types/game';
-import { getPlayerRadiationLevel } from '../utils/radiationEngine';
+import { getPlayerRadiationLevel, type LiveDosimetrySnapshot } from '../utils/radiationEngine';
 
 interface BiometricOverlayProps {
   player: PlayerStats;
+  dosimetry?: LiveDosimetrySnapshot;
 }
 
-export const BiometricOverlay: React.FC<BiometricOverlayProps> = ({ player }) => {
-  const radLevel = getPlayerRadiationLevel(player);
-  const isCriticalRad = radLevel >= 100;
-  const isRadiation = radLevel >= 25;
+export const BiometricOverlay: React.FC<BiometricOverlayProps> = ({ player, dosimetry }) => {
+  const radLevel = dosimetry ? dosimetry.dosePercent : getPlayerRadiationLevel(player);
+  const isInsideCloud = Boolean(dosimetry?.isInsideCloud);
+  const isCriticalRad = radLevel >= 100 || player.conditions.includes('radiation');
+  const showRadVignette = isInsideCloud || radLevel >= 1 || isCriticalRad;
+
   const isCriticalHp = player.hp > 0 && player.hp <= 25;
   const isUnconscious = player.hp <= 0 || player.conditions.includes('unconscious');
   const isBleeding = player.conditions.includes('bleeding');
   const isComfort =
-    player.conditions.includes('comfort') && !isBleeding && !isRadiation && !isCriticalHp && !isUnconscious;
+    player.conditions.includes('comfort') &&
+    !isBleeding &&
+    !showRadVignette &&
+    !isCriticalHp &&
+    !isUnconscious;
 
-  if (!isCriticalHp && !isUnconscious && !isBleeding && !isRadiation && !isComfort) {
+  if (!isCriticalHp && !isUnconscious && !isBleeding && !showRadVignette && !isComfort) {
     return null;
   }
 
-  const radOpacity = isCriticalRad ? 0.85 : Math.min(0.72, 0.2 + (radLevel / 100) * 0.52);
+  const radOpacity = isCriticalRad
+    ? 0.86
+    : Math.min(0.75, (isInsideCloud ? 0.24 : 0.16) + (radLevel / 100) * 0.52);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-40 overflow-hidden">
-      {/* 1. Кровотеча або критичний рівень HP */}
       {(isBleeding || isCriticalHp || isUnconscious) && (
         <div
           className={`absolute inset-0 transition-opacity duration-500 ${
@@ -38,25 +46,23 @@ export const BiometricOverlay: React.FC<BiometricOverlayProps> = ({ player }) =>
         />
       )}
 
-      {/* 2. Накопичене опромінення (від 25% до критичних 100%) */}
-      {isRadiation && (
+      {showRadVignette && (
         <div
           className={`absolute inset-0 transition-opacity duration-500 ${
-            isCriticalRad ? 'animate-pulse' : ''
+            isCriticalRad || dosimetry?.anomalyTier === 'core' ? 'animate-pulse' : ''
           }`}
           style={{
             opacity: radOpacity,
             background: isCriticalRad
-              ? 'radial-gradient(circle at 50% 50%, transparent 56%, rgba(185, 28, 28, 0.22) 82%, rgba(217, 119, 6, 0.44) 100%)'
-              : 'radial-gradient(circle at 50% 50%, transparent 62%, rgba(180, 83, 9, 0.14) 85%, rgba(217, 119, 6, 0.3) 100%)',
+              ? 'radial-gradient(circle at 50% 50%, transparent 55%, rgba(185, 28, 28, 0.24) 80%, rgba(217, 119, 6, 0.46) 100%)'
+              : 'radial-gradient(circle at 50% 50%, transparent 62%, rgba(180, 115, 12, 0.15) 84%, rgba(217, 140, 16, 0.32) 100%)',
             boxShadow: isCriticalRad
-              ? 'inset 0 0 60px rgba(239, 68, 68, 0.3)'
-              : 'inset 0 0 45px rgba(245, 158, 11, 0.22)'
+              ? 'inset 0 0 60px rgba(239, 68, 68, 0.32)'
+              : 'inset 0 0 42px rgba(245, 158, 11, 0.22)'
           }}
         />
       )}
 
-      {/* 3. Тепле свічення вогнища в базовому таборі («Затишок») */}
       {isComfort && (
         <div
           className="absolute inset-0 transition-opacity duration-700"
