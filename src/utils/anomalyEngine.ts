@@ -47,7 +47,7 @@ export const fbmCloud2D = (x: number, y: number, seed: number): number => {
   );
 };
 
-// Неперервні координати в сітці аномалій (точна обернена функція до anomalyGridToGeo)
+// Неперервні координати в сітці аномалій (точна обернена функція до anomalyGridToGeo без похибки округлення ±50м)
 export const geoToContinuousAnomalyGrid = (lat: number, lng: number): { fgx: number; fgy: number } => {
   const fgy = lat / D_LAT_STEP;
   const bandGy = Math.round(fgy / LAT_BAND_CELLS) * LAT_BAND_CELLS;

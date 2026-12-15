@@ -36,7 +36,11 @@ import type { InventoryItem, PlayerStats, WorldEnvironment } from '../types/game
 import { TOKEN_CONFIG } from '../constants/token';
 import { getAnomalyCycleInfo } from '../utils/anomalyEngine';
 import { computeActiveLoadout } from '../utils/equipmentSystem';
-import { getPlayerRadiationLevel } from '../utils/radiationEngine';
+import {
+  formatRadiationPercent,
+  getPlayerRadiationLevel,
+  type LiveDosimetrySnapshot
+} from '../utils/radiationEngine';
 import { soundEngine } from '../utils/soundEngine';
 
 interface HeaderHUDProps {
@@ -44,15 +48,19 @@ interface HeaderHUDProps {
   inventory?: InventoryItem[];
   tokenBalance?: number;
   environment?: WorldEnvironment;
+  dosimetry?: LiveDosimetrySnapshot;
 }
 
 export const HeaderHUD: React.FC<HeaderHUDProps> = ({
   player,
   inventory = [],
   tokenBalance = 0,
-  environment
+  environment,
+  dosimetry
 }) => {
-  const [activePopup, setActivePopup] = useState<'token' | 'hp' | 'hunger' | 'weather' | null>(null);
+  const [activePopup, setActivePopup] = useState<
+    'token' | 'hp' | 'hunger' | 'radiation' | 'weather' | null
+  >(null);
 
   const renderEnvIcon = () => {
     if (!environment) return <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
@@ -85,13 +93,18 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
     setIsMuted(next);
   };
 
-  const radPercent = Math.round(getPlayerRadiationLevel(player));
-  const isCriticalRadiation = radPercent >= 100 || player.conditions.includes('radiation');
+  const radValue = dosimetry ? dosimetry.dosePercent : getPlayerRadiationLevel(player);
+  const radFormatted = dosimetry ? dosimetry.formattedDose : formatRadiationPercent(radValue);
+  const radRatePerMin = dosimetry ? dosimetry.ratePerMinute : 0;
+  const isInsideCloud = Boolean(dosimetry?.isInsideCloud);
+  const isAccumulatingRad = radRatePerMin > 0;
+  const isDecayingRad = radRatePerMin < 0 && radValue > 0 && radValue < 100;
+  const isCriticalRadiation = radValue >= 100 || player.conditions.includes('radiation');
+
   const isComfort = player.conditions.includes('comfort');
   const isBleeding = player.conditions.includes('bleeding');
-  const isRadiation = radPercent >= 1 || isCriticalRadiation;
   const isZombified = player.conditions.includes('zombified');
-  const hasAnyStatus = isComfort || isBleeding || isRadiation || isZombified;
+  const hasAnyStatus = isComfort || isBleeding || isCriticalRadiation || isZombified;
 
   useEffect(() => {
     const syncFullscreenState = () => {
@@ -148,6 +161,7 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
   };
 
   const hpPercent = Math.max(0, Math.min(100, Math.round((player.hp / player.maxHp) * 100)));
+  const radBarPercent = Math.max(0, Math.min(100, radValue));
   const loadout = computeActiveLoadout(inventory);
   const anomalyCycle = getAnomalyCycleInfo();
 
@@ -155,9 +169,8 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
     <>
       <header className="bg-[#0b120d]/95 backdrop-blur-md border-b border-[#213627] px-2.5 sm:px-4 md:px-6 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sticky top-0 z-40 select-none shadow-md">
         <div className="max-w-7xl mx-auto flex flex-col gap-1.5">
-          {/* Основний рівень: на мобільних 2 акуратні рядки, на ПК (lg+) — один просторий рядок */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-1.5 lg:gap-4">
-            {/* Рядок 1: Бренд зліва + Метео та системні кнопки справа (завжди в 1 лінію без переносів) */}
+            {/* Рядок 1: Бренд зліва + Метео та системні кнопки справа */}
             <div className="flex items-center justify-between gap-2 min-w-0">
               <div className="flex items-center gap-2 shrink-0">
                 <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-md bg-[#122317] border border-[#2b5436] flex items-center justify-center shrink-0">
@@ -165,7 +178,7 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
                 </div>
                 <div className="leading-none">
                   <div className="hidden sm:block text-[9px] uppercase tracking-widest text-[#6da87d] font-mono mb-0.5">
-                    SURVIVAL V1.0
+                    SURVIVAL V0.1.7
                   </div>
                   <div className="text-sm font-extrabold text-slate-100 tracking-wider flex items-center gap-1.5">
                     <span>ASTAT</span>
@@ -176,9 +189,7 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
                 </div>
               </div>
 
-              {/* Погода + Повний екран + Звук */}
               <div className="flex items-center gap-1.5 shrink-0 font-mono text-[11px]">
-                {/* На десктопі (md+) статуси спокійно вміщуються тут */}
                 {hasAnyStatus && (
                   <div className="hidden md:flex items-center gap-1.5 mr-1">
                     {isComfort && (
@@ -195,18 +206,13 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
                         <Droplets className="w-3 h-3 text-red-400" /> Кровотеча
                       </button>
                     )}
-                    {isRadiation && (
+                    {isCriticalRadiation && (
                       <button
                         type="button"
-                        onClick={() => setActivePopup('hp')}
-                        className={`px-2 py-0.5 rounded-md flex items-center gap-1 text-[10px] font-bold cursor-pointer border ${
-                          isCriticalRadiation
-                            ? 'bg-red-950/95 text-red-200 border-red-500 animate-pulse'
-                            : 'bg-amber-950/90 text-amber-200 border-amber-500/80'
-                        }`}
+                        onClick={() => setActivePopup('radiation')}
+                        className="bg-red-950/95 text-red-200 border border-red-500 px-2 py-0.5 rounded-md flex items-center gap-1 text-[10px] font-bold animate-pulse cursor-pointer"
                       >
-                        <Radiation className={`w-3 h-3 ${isCriticalRadiation ? 'text-red-400' : 'text-amber-400'}`} />
-                        <span>{isCriticalRadiation ? 'Радіація 100% (-HP)' : `Опромінення ${radPercent}%`}</span>
+                        <Radiation className="w-3 h-3 text-red-400" /> Синдром 100% (-HP)
                       </button>
                     )}
                     {isZombified && (
@@ -289,13 +295,13 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
               </div>
             </div>
 
-            {/* Рядок 2: Однорядкові компактні капсули HP, Ситості та Токена з міні-прогресбарами */}
-            <div className="grid grid-cols-3 sm:flex items-center gap-1.5 sm:gap-2 font-mono">
+            {/* Рядок 2: 4 основні капсули зі шкалами — HP, Ситість, Опромінення (0-100%) та Токени */}
+            <div className="grid grid-cols-4 sm:flex items-center gap-1.5 sm:gap-2 font-mono">
               {/* 1. ЗДОРОВ'Я */}
               <button
                 type="button"
                 onClick={() => setActivePopup('hp')}
-                className={`relative overflow-hidden flex items-center justify-center sm:justify-start gap-1.5 bg-[#111b14] hover:bg-[#19291e] active:scale-95 border px-2 sm:px-3 py-1.5 rounded-md cursor-pointer transition ${
+                className={`relative overflow-hidden flex items-center justify-center sm:justify-start gap-1 sm:gap-1.5 bg-[#111b14] hover:bg-[#19291e] active:scale-95 border px-1.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition ${
                   isBleeding ? 'border-red-500/80' : 'border-[#253b2c]'
                 }`}
               >
@@ -304,12 +310,12 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
                     isBleeding ? 'text-red-500 animate-pulse' : 'text-red-400'
                   }`}
                 />
-                <span className="text-[11px] sm:text-xs font-bold text-slate-100 whitespace-nowrap">
+                <span className="text-[10.5px] sm:text-xs font-bold text-slate-100 whitespace-nowrap">
                   {player.hp}
-                  <span className="text-[10px] font-normal text-[#789480]">/{player.maxHp}</span>
+                  <span className="text-[9.5px] font-normal text-[#789480]">/{player.maxHp}</span>
                 </span>
                 <div
-                  className="absolute bottom-0 left-0 h-[2px] bg-red-500/75 transition-all duration-300"
+                  className="absolute bottom-0 left-0 h-[2.5px] bg-red-500/80 transition-all duration-300"
                   style={{ width: `${hpPercent}%` }}
                 />
               </button>
@@ -318,7 +324,7 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
               <button
                 type="button"
                 onClick={() => setActivePopup('hunger')}
-                className={`relative overflow-hidden flex items-center justify-center sm:justify-start gap-1.5 bg-[#111b14] hover:bg-[#19291e] active:scale-95 border px-2 sm:px-3 py-1.5 rounded-md cursor-pointer transition ${
+                className={`relative overflow-hidden flex items-center justify-center sm:justify-start gap-1 sm:gap-1.5 bg-[#111b14] hover:bg-[#19291e] active:scale-95 border px-1.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition ${
                   player.hunger < 20 ? 'border-amber-500/80' : 'border-[#253b2c]'
                 }`}
               >
@@ -327,25 +333,75 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
                     player.hunger < 20 ? 'text-amber-500 animate-bounce' : 'text-amber-400'
                   }`}
                 />
-                <span className="text-[11px] sm:text-xs font-bold text-slate-100 whitespace-nowrap">
+                <span className="text-[10.5px] sm:text-xs font-bold text-slate-100 whitespace-nowrap">
                   {player.hunger}%
                 </span>
                 <div
-                  className="absolute bottom-0 left-0 h-[2px] bg-amber-400/75 transition-all duration-300"
+                  className="absolute bottom-0 left-0 h-[2.5px] bg-amber-400/80 transition-all duration-300"
                   style={{ width: `${Math.max(0, Math.min(100, player.hunger))}%` }}
                 />
               </button>
 
-              {/* 3. ТОКЕНИ ($AST211) */}
+              {/* 3. ШКАЛА ОПРОМІНЕННЯ (0-100%) */}
+              <button
+                type="button"
+                onClick={() => setActivePopup('radiation')}
+                title="Дозиметрія та рівень опромінення (0–100%)"
+                className={`relative overflow-hidden flex items-center justify-center sm:justify-start gap-1 sm:gap-1.5 active:scale-95 border px-1.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition ${
+                  isCriticalRadiation
+                    ? 'bg-red-950/85 hover:bg-red-950 border-red-500 text-red-100 shadow-[0_0_12px_rgba(239,68,68,0.35)]'
+                    : isAccumulatingRad || isInsideCloud
+                    ? 'bg-[#221a09] hover:bg-[#2c220c] border-amber-400/90 text-amber-200 shadow-[0_0_10px_rgba(245,158,11,0.22)]'
+                    : radValue > 0
+                    ? 'bg-[#171c12] hover:bg-[#1f2618] border-amber-600/60 text-amber-100'
+                    : 'bg-[#111b14] hover:bg-[#19291e] border-[#253b2c] text-[#8ca894]'
+                }`}
+              >
+                <Radiation
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    isCriticalRadiation
+                      ? 'text-red-400 animate-pulse'
+                      : isAccumulatingRad || isInsideCloud
+                      ? 'text-amber-400 animate-spin'
+                      : radValue > 0
+                      ? 'text-emerald-400'
+                      : 'text-[#6c8c76]'
+                  }`}
+                  style={isAccumulatingRad && !isCriticalRadiation ? { animationDuration: '4s' } : undefined}
+                />
+                <span className="text-[10.5px] sm:text-xs font-bold whitespace-nowrap flex items-center gap-0.5">
+                  <span>{radFormatted}</span>
+                  {!isCriticalRadiation && isAccumulatingRad && (
+                    <span className="text-[9px] text-amber-400 leading-none">▲</span>
+                  )}
+                  {isDecayingRad && (
+                    <span className="text-[9px] text-emerald-400 leading-none">▼</span>
+                  )}
+                </span>
+                <div
+                  className={`absolute bottom-0 left-0 h-[2.5px] transition-all duration-300 ${
+                    isCriticalRadiation
+                      ? 'bg-red-500'
+                      : radValue >= 65
+                      ? 'bg-orange-500'
+                      : isDecayingRad
+                      ? 'bg-emerald-400'
+                      : 'bg-amber-400'
+                  }`}
+                  style={{ width: `${isInsideCloud && radBarPercent < 6 ? 6 : radBarPercent}%` }}
+                />
+              </button>
+
+              {/* 4. ТОКЕНИ ($AST211) */}
               <button
                 type="button"
                 onClick={() => setActivePopup('token')}
-                className="flex items-center justify-center sm:justify-start gap-1.5 bg-[#142117] hover:bg-[#1c3021] active:scale-95 border border-[#2f573a] px-2 sm:px-3 py-1.5 rounded-md cursor-pointer transition min-w-0"
+                className="flex items-center justify-center sm:justify-start gap-1 sm:gap-1.5 bg-[#142117] hover:bg-[#1c3021] active:scale-95 border border-[#2f573a] px-1.5 sm:px-3 py-1.5 rounded-md cursor-pointer transition min-w-0"
               >
                 <Coins className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span className="text-[11px] sm:text-xs font-bold text-emerald-300 truncate">
-                  {tokenBalance.toFixed(0)}{' '}
-                  <span className="text-[10px] font-semibold text-[#79ab87]">
+                <span className="text-[10.5px] sm:text-xs font-bold text-emerald-300 truncate">
+                  {tokenBalance.toFixed(0)}
+                  <span className="hidden sm:inline text-[10px] font-semibold text-[#79ab87] ml-1">
                     {TOKEN_CONFIG.symbol}
                   </span>
                 </span>
@@ -353,7 +409,7 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
             </div>
           </div>
 
-          {/* Мобільна смужка активних станів/дебафів — рендериться ТІЛЬКИ якщо є активні ефекти */}
+          {/* Мобільна смужка критичних ефектів */}
           {hasAnyStatus && (
             <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 font-mono text-[10px]">
               {isBleeding && (
@@ -366,18 +422,14 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
                   <span>Кровотеча (-HP)</span>
                 </button>
               )}
-              {isRadiation && (
+              {isCriticalRadiation && (
                 <button
                   type="button"
-                  onClick={() => setActivePopup('hp')}
-                  className={`px-2 py-0.5 rounded flex items-center gap-1 font-bold shrink-0 cursor-pointer border ${
-                    isCriticalRadiation
-                      ? 'bg-red-950/95 text-red-200 border-red-500 animate-pulse'
-                      : 'bg-amber-950/90 text-amber-200 border-amber-500/80'
-                  }`}
+                  onClick={() => setActivePopup('radiation')}
+                  className="bg-red-950/95 text-red-200 border border-red-500 px-2 py-0.5 rounded flex items-center gap-1 font-bold animate-pulse shrink-0 cursor-pointer"
                 >
-                  <Radiation className={`w-3 h-3 shrink-0 ${isCriticalRadiation ? 'text-red-400' : 'text-amber-400'}`} />
-                  <span>{isCriticalRadiation ? 'Радіація 100% (-HP)' : `Опромінення ${radPercent}%`}</span>
+                  <Radiation className="w-3 h-3 text-red-400 shrink-0" />
+                  <span>Радіація 100% (-1 HP/5с)</span>
                 </button>
               )}
               {isComfort && (
@@ -415,6 +467,115 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
               <X className="w-4 h-4" />
             </button>
 
+            {activePopup === 'radiation' && (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 border-b border-[#2b2414] pb-2.5 pr-6">
+                  <Radiation
+                    className={`w-5 h-5 shrink-0 ${
+                      isCriticalRadiation ? 'text-red-400 animate-pulse' : 'text-amber-400'
+                    }`}
+                  />
+                  <div>
+                    <h3 className="font-bold text-slate-100 text-sm">
+                      Дозиметрія та Опромінення
+                    </h3>
+                    <div className="text-[11px] text-[#8ba893]">
+                      Накопичена доза іонізації (0–100%)
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-[#09100b] p-3 rounded-lg border border-[#1d2d21] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#87a68f]">Накопичена доза:</span>
+                    <b
+                      className={`text-sm ${
+                        isCriticalRadiation
+                          ? 'text-red-400'
+                          : radValue >= 50
+                          ? 'text-amber-300'
+                          : 'text-emerald-300'
+                      }`}
+                    >
+                      {radFormatted} / 100%
+                    </b>
+                  </div>
+
+                  <div className="w-full h-2.5 bg-[#050906] rounded-full overflow-hidden border border-[#223828] p-0.5">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        isCriticalRadiation
+                          ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]'
+                          : radValue >= 65
+                          ? 'bg-orange-500'
+                          : isDecayingRad
+                          ? 'bg-emerald-400'
+                          : 'bg-amber-400'
+                      }`}
+                      style={{ width: `${radBarPercent}%` }}
+                    />
+                  </div>
+
+                  <div className="flex justify-between gap-2 pt-1">
+                    <span className="text-[#87a68f]">Динаміка фону:</span>
+                    <b
+                      className={
+                        isCriticalRadiation && !isAccumulatingRad
+                          ? 'text-red-400'
+                          : isAccumulatingRad
+                          ? 'text-amber-300'
+                          : isDecayingRad
+                          ? 'text-emerald-300'
+                          : 'text-slate-300'
+                      }
+                    >
+                      {isCriticalRadiation && !isAccumulatingRad
+                        ? '100% ЗАБЛОКОВАНО (-1 HP/5с)'
+                        : isAccumulatingRad
+                        ? `+${radRatePerMin.toFixed(1)}% / хв`
+                        : isDecayingRad
+                        ? `${radRatePerMin.toFixed(1)}% / хв (очищення)`
+                        : '0% / хв (чиста зона)'}
+                    </b>
+                  </div>
+
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#87a68f]">Активний захист слотів:</span>
+                    <span className="text-emerald-300 font-bold">
+                      {dosimetry
+                        ? `${dosimetry.effectiveResistPercent}%`
+                        : `${Math.round(loadout.totalRadResist * 100)}%`}
+                    </span>
+                  </div>
+
+                  {dosimetry?.isInsideCloud && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#87a68f]">Поточна зона:</span>
+                      <span
+                        className={`font-bold ${
+                          dosimetry.anomalyTier === 'core' ? 'text-red-300' : 'text-amber-200'
+                        }`}
+                      >
+                        {dosimetry.anomalyTier === 'core' ? 'Червоний епіцентр' : dosimetry.cloudLabel || 'Аномальна хмара'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5 text-[11px] pt-0.5 text-[#a3b8a8] leading-relaxed">
+                  <div>
+                    • <b>До 99%:</b> доза поступово зникає сама після виходу за межі аномальної хмари.
+                  </div>
+                  <div>
+                    • <b>Захист:</b> протигаз, респіратор, ХМЗ, жилет і дозиметр суттєво знижують швидкість опромінення.
+                  </div>
+                  <div className="text-red-300">
+                    • <b>При 100%:</b> починається втрата здоровʼя (-1 HP / 5с), а доза знімається <b>лише спецпрепаратами</b> («Астат-Блок», калію йодид, «Б-190», капсула).
+                  </div>
+                </div>
+              </div>
+            )}
+
             {activePopup === 'hp' && (
               <div className="space-y-3">
                 <div className="flex items-center gap-2 border-b border-[#1f3826] pb-2.5 pr-6">
@@ -433,20 +594,9 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
                     </b>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span className="text-[#87a68f]">Активні ураження:</span>
-                    <span className="font-bold text-right">
-                      {isBleeding || isRadiation ? (
-                        <span className={isCriticalRadiation || isBleeding ? 'text-red-400' : 'text-amber-300'}>
-                          {[
-                            isBleeding && 'Кровотеча',
-                            isRadiation && (isCriticalRadiation ? 'Радіація 100% (-HP)' : `Опромінення ${radPercent}%`)
-                          ]
-                            .filter(Boolean)
-                            .join(', ')}
-                        </span>
-                      ) : (
-                        <span className="text-emerald-400">Немає (0%)</span>
-                      )}
+                    <span className="text-[#87a68f]">Опромінення:</span>
+                    <span className={`font-bold ${isCriticalRadiation ? 'text-red-400' : radValue > 0 ? 'text-amber-300' : 'text-emerald-400'}`}>
+                      {isCriticalRadiation ? '100% (-1 HP / 5с)' : radFormatted}
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">
@@ -473,7 +623,7 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
                   <div className="flex items-center gap-2 text-amber-300">
                     <Crosshair className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>
-                      <b>Радіопротекція:</b> до 99% опромінення спадає поза хмарою. При 100% здоровʼя падає і доза знімається лише спецпрепаратами.
+                      <b>Медикаменти:</b> бинти спиняють кров, а спецпрепарати знімають критичні 100% радіації.
                     </span>
                   </div>
                 </div>
@@ -646,8 +796,8 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
                     </b>
                   </div>
                   <div className="flex justify-between gap-2 pt-1 border-t border-[#18261c]">
-                    <span className="text-[#87a68f]">Зсув макро-аномалій (7г):</span>
-                    <b className={anomalyCycle.isPreSurgeWarning ? 'text-rose-400 animate-pulse' : 'text-purple-300'}>
+                    <span className="text-[#87a68f]">Зсув аномальних хмар (7г):</span>
+                    <b className={anomalyCycle.isPreSurgeWarning ? 'text-rose-400 animate-pulse' : 'text-amber-300'}>
                       {anomalyCycle.formattedRemaining}
                     </b>
                   </div>

@@ -462,9 +462,17 @@ const getAnomalySignatureMultiplier = (
     mult *= options.artifactBoost;
   }
 
+  if (options.anomalyProfile) {
+    if ([...CORE_ARTIFACTS, 'radioactive_dust'].includes(itemId)) {
+      mult *= options.anomalyTier === 'core' ? 8.0 : 3.2;
+    } else if (['antirad', 'rad_pills', 'antirad_pills_bottle', 'stabilizer_capsule'].includes(itemId)) {
+      mult *= 1.8;
+    }
+  }
+
   if (options.anomalyTier === 'core') {
     if (CORE_ARTIFACTS.includes(itemId)) {
-      mult *= 2.5;
+      mult *= 2.2;
     } else if (itemType === 'junk') {
       mult *= 0.25;
     }

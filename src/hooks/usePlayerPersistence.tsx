@@ -288,14 +288,17 @@ export function usePlayerPersistence({
       });
   }, [userId]);
 
-  // Періодична автосинхронізація кожні 20 секунд
+  const syncFnRef = useRef(syncGameState);
+  syncFnRef.current = syncGameState;
+
+  // Стабільна автосинхронізація кожні 20 секунд (не скидається від секундних тіків дозиметра)
   useEffect(() => {
     if (!hasCompletedOnboarding || !userId) return;
     const interval = setInterval(() => {
-      syncGameState();
+      syncFnRef.current();
     }, 20000);
     return () => clearInterval(interval);
-  }, [hasCompletedOnboarding, userId, syncGameState]);
+  }, [hasCompletedOnboarding, userId]);
 
   // Жива синхронізація гравця з Supabase (із захистом від перезапису локальних 3-секундних тіків власним ехо)
   useEffect(() => {

@@ -149,17 +149,19 @@ export function useSectorSearch({
       false,
       terrain?.biome
     );
-    const isAnomaly = currentSector.biomeType === 'anomaly' || Boolean(currentSector.anomalyProfile);
-    const sectorBiome = isAnomaly
-      ? 'anomaly'
-      : terrain?.biome || currentSector.icon || currentSector.id || 'forest';
+    const baseBiome = terrain?.biome || currentSector.icon || currentSector.id || 'forest';
+    const hasCloud = Boolean(currentSector.anomalyProfile) || currentSector.biomeType === 'anomaly';
+    const triggerAnomalyRiftScenario =
+      hasCloud &&
+      (currentSector.anomalyTier === 'core' ? Math.random() < 0.85 : Math.random() < 0.45);
+    const sectorBiome = triggerAnomalyRiftScenario ? 'anomaly' : baseBiome;
 
     const scenario = getSearchEventForBiome(
       sectorBiome,
       currentSector.name,
       player.specialization,
       activeSearchEvent?.scenario.id,
-      currentSector.anomalyProfile
+      triggerAnomalyRiftScenario ? currentSector.anomalyProfile : undefined
     );
 
     const loadout = computeActiveLoadout(inventory);

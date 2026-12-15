@@ -1,10 +1,15 @@
 import React from 'react';
 import type { Coordinates, PlayerStats, Specialization } from '../types/game';
-import { getPlayerRadiationLevel } from '../utils/radiationEngine';
+import {
+  formatRadiationPercent,
+  getPlayerRadiationLevel,
+  type LiveDosimetrySnapshot
+} from '../utils/radiationEngine';
 
 interface ProfileViewProps {
   player: PlayerStats;
   campCoords: Coordinates | null;
+  dosimetry?: LiveDosimetrySnapshot;
   userEmail?: string | null;
   onSignOut?: () => void;
 }
@@ -47,11 +52,14 @@ const SPEC_SKILLS: Record<
 export const ProfileView: React.FC<ProfileViewProps> = ({
   player,
   campCoords,
+  dosimetry,
   userEmail,
   onSignOut
 }) => {
   const skills = SPEC_SKILLS[player.specialization] || SPEC_SKILLS.scout;
-  const radPercent = Math.round(getPlayerRadiationLevel(player));
+  const radRaw = dosimetry ? dosimetry.dosePercent : getPlayerRadiationLevel(player);
+  const radFormatted = dosimetry ? dosimetry.formattedDose : formatRadiationPercent(radRaw);
+  const isExposedOrIrradiated = radRaw >= 0.05 || Boolean(dosimetry?.isInsideCloud);
 
   return (
     <div className="bg-[#101712] border border-[#233327] rounded-lg p-5 shadow-xl flex-1 flex flex-col md:flex-row gap-6">
@@ -89,6 +97,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="flex justify-between">
               <span className="text-[#6d8574]">Макс. здоровʼя:</span>
               <span className="font-semibold text-emerald-400">{player.maxHp} HP</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6d8574]">Опромінення:</span>
+              <span
+                className={`font-semibold ${
+                  radRaw >= 100
+                    ? 'text-red-400'
+                    : isExposedOrIrradiated
+                    ? 'text-amber-300'
+                    : 'text-emerald-400'
+                }`}
+              >
+                {radFormatted}
+              </span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#6d8574]">Досліджено секторів:</span>
@@ -142,7 +164,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             Діючі стани виживання
           </h3>
           <div className="mt-3 space-y-2 text-xs">
-            {player.conditions.length === 0 && radPercent === 0 && (
+            {player.conditions.length === 0 && !isExposedOrIrradiated && (
               <div className="text-[#657d6b] italic">Немає активних статусних ефектів. Стан стабільний.</div>
             )}
             {player.conditions.includes('comfort') && (
@@ -155,13 +177,42 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <b>🩸 Глибока кровотеча:</b> Кожні 15 секунд знімає 2 HP та збільшує час будь-якого переходу вдвічі. Зупиняється бинтами, турнікетом або антисептиками.
               </div>
             )}
-            {radPercent >= 100 ? (
-              <div className="bg-[#2b1212] border border-red-500/80 p-2.5 rounded text-red-200 animate-pulse">
-                <b>☢️ Гострий променевий синдром (100%):</b> Здоровʼя поступово падає (-1 HP / 6с), природне очищення за межами зони неможливе. Знімається лише спецпрепаратами («Астат-Блок», калію йодид, «Б-190», стабілізаційна капсула).
+            {radRaw >= 100 ? (
+              <div className="bg-[#2b1212] border border-red-500/80 p-3 rounded text-red-200 animate-pulse space-y-1.5">
+                <div className="flex items-center justify-between font-bold">
+                  <span>☢️ Гострий променевий синдром (100%)</span>
+                  <span>-1 HP / 5с</span>
+                </div>
+                <div className="w-full h-2 bg-black/50 rounded-full overflow-hidden">
+                  <div className="h-full bg-red-500 w-full" />
+                </div>
+                <div>
+                  Природне очищення за межами хмари заблоковано. Прийміть спецпрепарат у Рюкзаку («Астат-Блок», калію йодид, «Б-190» або стабілізаційну капсулу).
+                </div>
               </div>
-            ) : radPercent > 0 ? (
-              <div className="bg-[#2b210e] border border-amber-600/50 p-2.5 rounded text-amber-200">
-                <b>☣️ Накопичене опромінення ({radPercent}%):</b> Зростає під час перебування під аномальною хмарою (сповільнюється захистом) та поступово зникає за межами радіоактивного сектора.
+            ) : isExposedOrIrradiated ? (
+              <div className="bg-[#241b0c] border border-amber-500/70 p-3 rounded text-amber-100 space-y-1.5">
+                <div className="flex items-center justify-between font-bold">
+                  <span>☣️ Доза опромінення: {radFormatted}</span>
+                  {dosimetry && (
+                    <span className={dosimetry.ratePerMinute > 0 ? 'text-amber-300' : 'text-emerald-300'}>
+                      {dosimetry.ratePerMinute > 0
+                        ? `+${dosimetry.ratePerMinute.toFixed(1)}%/хв`
+                        : `${dosimetry.ratePerMinute.toFixed(1)}%/хв (очищення)`}
+                    </span>
+                  )}
+                </div>
+                <div className="w-full h-2 bg-black/50 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-300 ${
+                      dosimetry && dosimetry.ratePerMinute < 0 ? 'bg-emerald-400' : 'bg-amber-400'
+                    }`}
+                    style={{ width: `${Math.max(3, Math.min(100, radRaw))}%` }}
+                  />
+                </div>
+                <div className="text-[11px] text-amber-200/90">
+                  Зростає під час перебування під аномальною хмарою (сповільнюється активним захистом) і поступово спадає до 0% за межами радіоактивної зони.
+                </div>
               </div>
             ) : null}
             {player.conditions.includes('zombified') && (

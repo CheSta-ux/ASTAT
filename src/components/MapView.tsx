@@ -12,6 +12,7 @@ import {
   ShieldAlert,
   Clock,
   Zap,
+  Radiation,
   User
 } from 'lucide-react';
 import type {
@@ -28,6 +29,7 @@ import type {
   WorldEnvironment
 } from '../types/game';
 import { calculateHaversineDistanceMeters } from '../utils/coordinates';
+import type { LiveDosimetrySnapshot } from '../utils/radiationEngine';
 import type { SectorSearchRecord } from '../utils/sectorCooldownManager';
 import type { ActiveSearchEventState } from './SearchEventModal';
 import type { SearchEventChoice } from '../constants/searchEvents';
@@ -216,6 +218,7 @@ interface MapViewProps {
   currentForeignCamp?: OtherPlayerCamp | null;
   onClaimOwnStash?: (stash: SectorStash) => void;
   environment?: WorldEnvironment;
+  dosimetry?: LiveDosimetrySnapshot;
   hasCampfire?: boolean;
   nearbyPlayers?: NearbyPlayer[];
 }
@@ -241,6 +244,7 @@ export const MapView: React.FC<MapViewProps> = ({
   currentForeignCamp,
   onClaimOwnStash,
   environment,
+  dosimetry,
   hasCampfire = false,
   nearbyPlayers = []
 }) => {
@@ -478,6 +482,94 @@ export const MapView: React.FC<MapViewProps> = ({
               }}
               className="pointer-events-none z-[13] rounded-full border border-dashed border-cyan-400/25"
             />
+          )}
+
+          {/* 2.3 Жива шкала польового дозиметра прямо на полотні карти */}
+          {dosimetry && (dosimetry.isInsideCloud || dosimetry.dosePercent > 0.05) && (
+            <div className="absolute top-2 left-2 z-[26] pointer-events-none w-[198px] sm:w-[228px] rounded-lg bg-[#090f0b]/92 border border-[#2d4232] p-2 shadow-xl backdrop-blur-sm space-y-1.5 font-mono">
+              <div className="flex items-center justify-between gap-1.5 text-[10px]">
+                <span
+                  className={`flex items-center gap-1 font-extrabold truncate ${
+                    dosimetry.dosePercent >= 100
+                      ? 'text-red-300'
+                      : dosimetry.isInsideCloud
+                      ? dosimetry.anomalyTier === 'core'
+                        ? 'text-red-200'
+                        : 'text-amber-200'
+                      : 'text-emerald-300'
+                  }`}
+                >
+                  <Radiation
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      dosimetry.dosePercent >= 100
+                        ? 'text-red-400 animate-pulse'
+                        : dosimetry.ratePerMinute > 0
+                        ? 'text-amber-400 animate-spin'
+                        : 'text-emerald-400'
+                    }`}
+                    style={
+                      dosimetry.ratePerMinute > 0 && dosimetry.dosePercent < 100
+                        ? { animationDuration: '4s' }
+                        : undefined
+                    }
+                  />
+                  <span className="truncate">
+                    {dosimetry.dosePercent >= 100
+                      ? 'СИНДРОМ 100%'
+                      : dosimetry.isInsideCloud
+                      ? dosimetry.anomalyTier === 'core'
+                        ? 'ЕПІЦЕНТР'
+                        : 'ДОЗИМЕТР'
+                      : 'ДЕЗАКТИВАЦІЯ'}
+                  </span>
+                </span>
+
+                <span className="font-extrabold text-[10.5px] text-slate-100 shrink-0">
+                  {dosimetry.formattedDose}
+                </span>
+              </div>
+
+              <div className="w-full h-1.5 bg-[#040705] rounded-full overflow-hidden border border-[#1d3022]">
+                <div
+                  className={`h-full transition-all duration-300 ${
+                    dosimetry.dosePercent >= 100
+                      ? 'bg-red-500'
+                      : dosimetry.dosePercent >= 65
+                      ? 'bg-orange-500'
+                      : dosimetry.ratePerMinute < 0
+                      ? 'bg-emerald-400'
+                      : 'bg-amber-400'
+                  }`}
+                  style={{
+                    width: `${Math.max(
+                      dosimetry.isInsideCloud ? 4 : 0,
+                      Math.min(100, dosimetry.dosePercent)
+                    )}%`
+                  }}
+                />
+              </div>
+
+              <div className="flex items-center justify-between text-[9px] leading-none">
+                <span
+                  className={`font-bold ${
+                    dosimetry.dosePercent >= 100 && dosimetry.ratePerMinute <= 0
+                      ? 'text-red-400'
+                      : dosimetry.ratePerMinute > 0
+                      ? 'text-amber-300'
+                      : 'text-emerald-300'
+                  }`}
+                >
+                  {dosimetry.dosePercent >= 100 && dosimetry.ratePerMinute <= 0
+                    ? 'Блок • -1 HP/5с'
+                    : dosimetry.ratePerMinute > 0
+                    ? `+${dosimetry.ratePerMinute.toFixed(0)}%/хв`
+                    : `${dosimetry.ratePerMinute.toFixed(0)}%/хв`}
+                </span>
+                <span className="text-[#88a690]">
+                  Захист: <b className="text-emerald-300">{dosimetry.effectiveResistPercent}%</b>
+                </span>
+              </div>
+            </div>
           )}
 
           {/* 2.5 Жива лінія маршруту від точки А до точки Б під час маршу */}
@@ -856,6 +948,7 @@ export const MapView: React.FC<MapViewProps> = ({
           hasCampfire={hasCampfire}
           relocateCampCost={relocateCampCost}
           currentSectorInfo={currentSectorInfo}
+          dosimetry={dosimetry}
           currentHazardResistPercent={currentHazardResistPercent}
           targetHazardResistPercent={targetHazardResistPercent}
           currentSearchStatus={currentSearchStatus}

@@ -1,5 +1,5 @@
 import './App.css';
-import { useState, lazy, Suspense } from 'react';
+import { useState, useMemo, lazy, Suspense } from 'react';
 import { Footprints, AlertTriangle } from 'lucide-react';
 
 import type { Coordinates, ExpeditionState, InventoryItem, PlayerStats, TabType } from './types/game';
@@ -22,6 +22,7 @@ import { supabase } from './lib/supabase';
 import { useAuthSession } from './hooks/useAuthSession';
 import { useSectorPlayers } from './hooks/useSectorPlayers';
 import { useQuests } from './hooks/useQuests';
+import { getLiveDosimetrySnapshot } from './utils/radiationEngine';
 import { soundEngine } from './utils/soundEngine';
 
 const InventoryView = lazy(() =>
@@ -93,6 +94,17 @@ export default function App() {
   const hasCampfire = inventory.some((i) => i.id === 'campfire' && i.count > 0);
 
   const worldEnvironment = useWorldEnvironment(coords, player.specialization, inventory);
+  const liveDosimetry = useMemo(
+    () =>
+      getLiveDosimetrySnapshot({
+        coords,
+        expedition,
+        campCoords,
+        inventory,
+        player
+      }),
+    [coords, expedition, campCoords, inventory, player.radiationLevel, player.conditions]
+  );
   const { notifications, notify } = useNotifications();
   const [acquiredLootPopup, setAcquiredLootPopup] = useState<AcquiredLootPayload | null>(null);
   const { radioMessages, sendMessage } = useRadioSync(player, notify);
@@ -278,8 +290,8 @@ export default function App() {
         ))}
       </div>
 
-      <HeaderHUD player={player} inventory={inventory} environment={worldEnvironment} />
-      <BiometricOverlay player={player} />
+      <HeaderHUD player={player} inventory={inventory} environment={worldEnvironment} dosimetry={liveDosimetry} />
+      <BiometricOverlay player={player} dosimetry={liveDosimetry} />
 
       {/* Банер маршу в дорозі поза вкладкою карти */}
       {expedition && activeTab !== 'map' && (
@@ -369,6 +381,7 @@ export default function App() {
             currentForeignCamp={currentForeignCamp}
             onClaimOwnStash={handleClaimOwnStash}
             environment={worldEnvironment}
+            dosimetry={liveDosimetry}
             hasCampfire={hasCampfire}
             nearbyPlayers={nearbyPlayers}
           />
@@ -430,6 +443,7 @@ export default function App() {
             <ProfileView
               player={player}
               campCoords={campCoords}
+              dosimetry={liveDosimetry}
               userEmail={userEmail}
               onSignOut={signOut}
             />
@@ -579,7 +593,7 @@ export default function App() {
       )}
 
       <footer className="border-t border-[#1d2720] bg-[#0c120e] px-4 py-2 text-[10px] text-[#556b5b] hidden md:flex flex-wrap items-center justify-between gap-2">
-        <div>ASTAT HYBRID RPG ENGINE v0.1.2 • UA-АНТИМАТЕРІЯ • УКРАЇНСЬКА ЛОКАЛІЗАЦІЯ</div>
+        <div>ASTAT HYBRID RPG ENGINE v0.1.7 • UA-АНТИМАТЕРІЯ • УКРАЇНСЬКА ЛОКАЛІЗАЦІЯ</div>
         <div className="flex items-center gap-3">
           <span>GPS: {coords.lat.toFixed(5)}° N, {coords.lng.toFixed(5)}° E</span>
           <span>Статус зв'язку: АКТИВНИЙ</span>
